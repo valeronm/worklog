@@ -1,6 +1,6 @@
 ---
 name: worklog
-description: Record work done, durable facts, ideas, follow-ups and topics in the worklog store, and look them up. Use when asked to log work ("log this", "write an entry"), when a durable fact, a decision or an unbuilt idea is stated, when open work needs closing or rescheduling, when new work starts in a project that has a topic, or when a topic is raised without enough context to act on and the store may hold it. Every write goes through the `worklog` binary; nothing in the store is edited by hand.
+description: Record work done, durable facts, ideas, follow-ups and topics in the worklog store, and look them up. Use when asked to log work ("log this", "write an entry"), when a piece of work finishes (pushed, merged, released, the user calls it done, a question is researched to its answer, or the session turns to another task), when a durable fact, a decision or an unbuilt idea is stated, when open work needs closing or rescheduling, when new work starts in a project that has a topic, or when a topic is raised without enough context to act on and the store may hold it. Every write goes through the `worklog` binary; nothing in the store is edited by hand.
 ---
 
 # worklog
