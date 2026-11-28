@@ -18,13 +18,13 @@ struct Entry {
     edges: Edges,
 }
 
-pub(super) struct Topics {
+pub(crate) struct Topics {
     entries: BTreeMap<DocumentId, Entry>,
     parts: BTreeMap<DocumentId, Vec<DocumentId>>,
 }
 
 impl Topics {
-    pub(super) fn load(lookup: &Lookup) -> Result<Topics, Failure> {
+    pub(crate) fn load(lookup: &Lookup) -> Result<Topics, Failure> {
         let mut entries = BTreeMap::new();
         for document in lookup.of_kind(KindOf::Topic)? {
             let heads = readable_heads(&document);
@@ -53,24 +53,24 @@ impl Topics {
         Ok(Topics { entries, parts })
     }
 
-    pub(super) fn ids(&self) -> impl Iterator<Item = &DocumentId> {
+    pub(crate) fn ids(&self) -> impl Iterator<Item = &DocumentId> {
         self.entries.keys()
     }
 
-    pub(super) fn name(&self, id: &DocumentId) -> Option<&Name> {
+    pub(crate) fn name(&self, id: &DocumentId) -> Option<&Name> {
         self.entries.get(id).map(|entry| &entry.name)
     }
 
-    pub(super) fn label(&self, id: &DocumentId) -> String {
+    pub(crate) fn label(&self, id: &DocumentId) -> String {
         label_or_short(self.name(id).map(ToString::to_string), id)
     }
 
-    pub(super) fn reference(&self, id: &DocumentId) -> Reference {
+    pub(crate) fn reference(&self, id: &DocumentId) -> Reference {
         Reference::to(id, self.label(id), self.ended(id).map(str::to_owned))
     }
 
     // A machine no topic answers for is told from another by its whole id.
-    pub(super) fn machine(&self, id: &DocumentId) -> Reference {
+    pub(crate) fn machine(&self, id: &DocumentId) -> Reference {
         let label = self
             .name(id)
             .map_or_else(|| id.to_string(), ToString::to_string);
@@ -81,15 +81,15 @@ impl Topics {
         self.entries.get(id)?.ended.as_deref()
     }
 
-    pub(super) fn references(&self, ids: &[DocumentId]) -> Vec<Reference> {
+    pub(crate) fn references(&self, ids: &[DocumentId]) -> Vec<Reference> {
         ids.iter().map(|id| self.reference(id)).collect()
     }
 
-    pub(super) fn summary(&self, id: &DocumentId) -> Option<&str> {
+    pub(crate) fn summary(&self, id: &DocumentId) -> Option<&str> {
         self.entries.get(id).map(|entry| entry.summary.as_str())
     }
 
-    pub(super) fn is_ended(&self, id: &DocumentId) -> bool {
+    pub(crate) fn is_ended(&self, id: &DocumentId) -> bool {
         self.ended(id).is_some()
     }
 
@@ -97,23 +97,23 @@ impl Topics {
         self.entries.get(id).filter(|entry| entry.ended.is_none())
     }
 
-    pub(super) fn edges(&self, id: &DocumentId) -> Option<&Edges> {
+    pub(crate) fn edges(&self, id: &DocumentId) -> Option<&Edges> {
         self.unended(id).map(|entry| &entry.edges)
     }
 
-    pub(super) fn part_of(&self, id: &DocumentId) -> &[DocumentId] {
+    pub(crate) fn part_of(&self, id: &DocumentId) -> &[DocumentId] {
         self.entries
             .get(id)
             .map_or(&[], |entry| entry.edges.part_of.as_slice())
     }
 
-    pub(super) fn uses(&self, id: &DocumentId) -> &[DocumentId] {
+    pub(crate) fn uses(&self, id: &DocumentId) -> &[DocumentId] {
         self.entries
             .get(id)
             .map_or(&[], |entry| entry.edges.uses.as_slice())
     }
 
-    pub(super) fn covered(&self, id: &DocumentId) -> BTreeSet<DocumentId> {
+    pub(crate) fn covered(&self, id: &DocumentId) -> BTreeSet<DocumentId> {
         let mut covered: BTreeSet<DocumentId> = graph::parts(id, |topic| self.direct_parts(topic))
             .into_iter()
             .collect();
@@ -122,7 +122,7 @@ impl Topics {
     }
 
     /// `ids` and every topic they are part of, through any number of steps.
-    pub(super) fn wholes(&self, ids: BTreeSet<DocumentId>) -> BTreeSet<DocumentId> {
+    pub(crate) fn wholes(&self, ids: BTreeSet<DocumentId>) -> BTreeSet<DocumentId> {
         let mut found = BTreeSet::new();
         let mut open: Vec<DocumentId> = ids.into_iter().collect();
         while let Some(id) = open.pop() {
@@ -134,7 +134,7 @@ impl Topics {
         found
     }
 
-    pub(super) fn direct_parts(&self, id: &DocumentId) -> Vec<DocumentId> {
+    pub(crate) fn direct_parts(&self, id: &DocumentId) -> Vec<DocumentId> {
         self.parts.get(id).cloned().unwrap_or_default()
     }
 
@@ -145,7 +145,7 @@ impl Topics {
             .collect()
     }
 
-    pub(super) fn tops(&self, listed: &[DocumentId]) -> BTreeSet<DocumentId> {
+    pub(crate) fn tops(&self, listed: &[DocumentId]) -> BTreeSet<DocumentId> {
         let mut tops = BTreeSet::new();
         let mut reached = BTreeSet::new();
         for id in listed {
@@ -168,11 +168,11 @@ impl Topics {
         tops
     }
 
-    pub(super) fn reach_from(&self, from: &[DocumentId]) -> Vec<Reached> {
+    pub(crate) fn reach_from(&self, from: &[DocumentId]) -> Vec<Reached> {
         self.walk(from, None)
     }
 
-    pub(super) fn reach_from_short_of(&self, from: &DocumentId, past: &DocumentId) -> Vec<Reached> {
+    pub(crate) fn reach_from_short_of(&self, from: &DocumentId, past: &DocumentId) -> Vec<Reached> {
         self.walk(core::slice::from_ref(from), Some(past))
     }
 

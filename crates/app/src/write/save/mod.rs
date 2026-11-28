@@ -8,7 +8,7 @@ use core::fmt;
 
 use toml::Value;
 
-use crate::draft::{draft_for, names, spelled};
+use crate::drafts::{draft_for, names, spelled};
 use crate::heads::{
     Read, filed_on, heads_not_ended, read_or_skip, readable_heads, row_head, texts, topic_edges,
 };
@@ -32,7 +32,7 @@ const RESOLVE: &str = "resolve";
 
 mod persistence;
 
-pub(super) use persistence::Writer;
+pub(crate) use persistence::Writer;
 
 /// A refusal leaves the draft in place; a stored version deletes it.
 pub fn save(deps: &Deps, address: &str) -> Result<Written, Failure> {
@@ -61,7 +61,7 @@ pub fn save(deps: &Deps, address: &str) -> Result<Written, Failure> {
 /// a topic's cycle, an open followup's trigger and the bare links no head held, or for an
 /// ended topic what still depends on it. Refuses a forked or unreadable document, one of
 /// another kind, and a version equal to the only head.
-pub(super) fn admit(
+pub(crate) fn admit(
     deps: &Deps,
     lookup: &Lookup,
     id: &DocumentId,
@@ -76,7 +76,7 @@ pub(super) fn admit(
 }
 
 // `fields` are shaped as a draft holds them, with references already ids.
-pub(super) fn stepped(
+pub(crate) fn stepped(
     deps: &Deps,
     lookup: &Lookup,
     id: &DocumentId,
@@ -94,14 +94,14 @@ pub(super) fn stepped(
 type NewLink<'l> = (&'l String, &'l Option<DocumentId>);
 
 // A version that passed every check against the store as it was, not stored yet.
-pub(super) struct Admitted {
+pub(crate) struct Admitted {
     version: Version,
     label: String,
     stale_links: Vec<StaleLink>,
 }
 
 impl Admitted {
-    pub(super) fn store(self, deps: &Deps) -> Result<Written, Failure> {
+    pub(crate) fn store(self, deps: &Deps) -> Result<Written, Failure> {
         deps.writer.store(self)
     }
 }

@@ -1,5 +1,5 @@
 /// Compiled in, so the skill an agent is given is the one written for this binary's commands.
-pub const SKILL: &str = include_str!("../../skill/SKILL.md");
+pub const SKILL: &str = include_str!("../../../skill/SKILL.md");
 
 #[cfg(test)]
 mod tests {

@@ -4,11 +4,11 @@ use alloc::vec::Vec;
 
 use serde::Serialize;
 
-use crate::live::open;
 use crate::lookup::Lookup;
 use crate::rules::links_are_checked;
 use crate::save::admit;
 use crate::show::{Linker, linkers};
+use crate::write::live::open;
 use crate::{Deps, Failure, Written, text};
 use worklog_domain::id::{DocumentId, VersionId};
 use worklog_schema::{Content, Ending, Name, Reason};

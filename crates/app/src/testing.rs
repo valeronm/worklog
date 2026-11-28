@@ -6,7 +6,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::cell::Cell;
 
-use crate::draft::{DraftRow, OpenDraft};
+use crate::drafts::{DraftRow, OpenDraft};
 use crate::heads::read_or_skip;
 use crate::lookup::{Lookup, Stored};
 use crate::rows::{Reference, Row};

@@ -1,6 +1,7 @@
 use super::agents::{self, Done};
-use super::render::{Output, Render, Stopped, output};
-use super::{Environment, refresh};
+use super::refresh;
+use crate::cli::Environment;
+use crate::cli::render::{Output, Render, Stopped, output};
 use worklog_app::upgrade::{self, Checked, Installed, Outcome, Upgrade};
 
 impl Render for Checked {
@@ -24,7 +25,11 @@ impl Render for Upgrade {
     }
 }
 
-pub(super) fn run(check: bool, environment: &Environment, json: bool) -> Result<Output, Stopped> {
+pub(in crate::cli) fn run(
+    check: bool,
+    environment: &Environment,
+    json: bool,
+) -> Result<Output, Stopped> {
     let releases = (environment.releases)();
     if check {
         let (checked, _) = upgrade::check(releases.as_ref(), environment.version)?;
@@ -55,10 +60,10 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use super::super::NAME;
     use super::super::skill::SKILL;
-    use super::super::tests::{Process, scratch};
     use super::*;
+    use crate::cli::NAME;
+    use crate::cli::tests::{Process, scratch};
     use worklog_domain::ports::{Binary, Releases, StoreError};
     use worklog_domain::testing::{
         ASSET, BINARY, MemoryBinary, MemoryReleases, REFRESHED, build, published, version,

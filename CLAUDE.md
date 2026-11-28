@@ -126,7 +126,7 @@ so that command keeps its name and its stdout.
 
 `skill/SKILL.md` is compiled into the binary so the skill a session reads
 is the one written for the commands it has, and the tests beside
-`cli/skill.rs` hold the two to each other. The skill is public and written
+`cli/tool/skill.rs` hold the two to each other. The skill is public and written
 for a stranger: it holds how to use the store, including the follow-up
 triage put to the user, and nothing about any one person's other tools. It
 holds what the tool gives and how to use it, not how the tool works: a rule

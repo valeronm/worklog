@@ -1,4 +1,5 @@
-use crate::draft::{ShownDraft, names, open_shown, refuse_open};
+use crate::draft::{ShownDraft, open_shown};
+use crate::drafts::{names, refuse_open};
 use crate::heads::row_head;
 use crate::lookup::{Lookup, no_head_reads, unreadable};
 use crate::{Deps, Failure};
@@ -35,7 +36,7 @@ pub fn resolve(deps: &Deps, address: &str) -> Result<ShownDraft, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::draft::drafts;
+    use crate::drafts::drafts;
     use crate::save::save;
     use crate::show::{Shown, show};
     use crate::testing::{

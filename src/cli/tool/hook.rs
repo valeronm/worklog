@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use super::NAME;
+use crate::cli::NAME;
 use worklog_app::Failure;
 use worklog_wiring::{Agent, HookFormat};
 
@@ -28,7 +28,7 @@ fn spelled<'a>(binary: &'a str, homes: &[&Path]) -> (&'static str, &'a str) {
 
 /// `binary` in double quotes for a shell to run, spelled with a leading `$HOME` under one of
 /// `homes`; refuses a path that is not UTF-8 or holds one of `UNQUOTABLE`.
-pub(super) fn quoted(binary: &Path, homes: &[&Path]) -> Result<String, Failure> {
+pub(in crate::cli) fn quoted(binary: &Path, homes: &[&Path]) -> Result<String, Failure> {
     let Some(text) = binary.to_str() else {
         return Err(refuse_binary(binary, "is not UTF-8"));
     };
@@ -44,7 +44,11 @@ pub(super) fn quoted(binary: &Path, homes: &[&Path]) -> Result<String, Failure> 
 
 /// The command the hook runs for `binary`, quoted as `quoted` does; refuses also a path whose
 /// command `runs_context` does not match.
-pub(super) fn command(binary: &Path, homes: &[&Path], hook_word: &str) -> Result<String, Failure> {
+pub(in crate::cli) fn command(
+    binary: &Path,
+    homes: &[&Path],
+    hook_word: &str,
+) -> Result<String, Failure> {
     let quoted = quoted(binary, homes)?;
     let command = format!("{quoted} context --hook {hook_word} 2>/dev/null || true");
     if !runs_context(&command) {
@@ -53,7 +57,7 @@ pub(super) fn command(binary: &Path, homes: &[&Path], hook_word: &str) -> Result
     Ok(command)
 }
 
-pub(super) fn misnamed(binary: &Path, or_else: &str) -> Failure {
+pub(in crate::cli) fn misnamed(binary: &Path, or_else: &str) -> Failure {
     let reason = format!("the binary's file name must be {NAME}, or {or_else}");
     refuse_binary(binary, &reason)
 }
@@ -64,14 +68,14 @@ fn agent_command(binary: &Path, agent: &Agent) -> Result<String, Failure> {
 
 /// `None` where `input`, what an agent gave its session hook, is not JSON or holds no text
 /// under `key`.
-pub(super) fn text_under(input: &str, key: &str) -> Option<String> {
+pub(in crate::cli) fn text_under(input: &str, key: &str) -> Option<String> {
     let given: Value = serde_json::from_str(input).ok()?;
     given[key].as_str().map(str::to_owned)
 }
 
 /// The agent's working directory from a hook's JSON input: `cwd`, or the first entry of
 /// `workspacePaths` when `cwd` is absent or empty.
-pub(super) fn working_directory(input: &str) -> Option<String> {
+pub(in crate::cli) fn working_directory(input: &str) -> Option<String> {
     let given: Value = serde_json::from_str(input).ok()?;
     [&given["cwd"], &given["workspacePaths"][0]]
         .into_iter()
@@ -81,7 +85,7 @@ pub(super) fn working_directory(input: &str) -> Option<String> {
 
 /// Wraps `text` in the JSON payload a named `SessionStart` hook prints on stdout, or `{}` when
 /// `text` is empty.
-pub(super) fn inject_system_message(text: &str) -> String {
+pub(in crate::cli) fn inject_system_message(text: &str) -> String {
     if text.is_empty() {
         return "{}\n".to_owned();
     }
@@ -350,7 +354,7 @@ fn planned(
 
 /// Reads the agent's hooks file and writes nothing: its text with the hook for `binary` added,
 /// or `None` where a hook is there, and a refusal where it is not the shape of a hooks file.
-pub(super) fn installed(agent: &Agent, binary: &Path) -> Result<Option<String>, Failure> {
+pub(in crate::cli) fn installed(agent: &Agent, binary: &Path) -> Result<Option<String>, Failure> {
     let command = agent_command(binary, agent)?;
     planned(agent, |file, root| match agent.hook_format() {
         HookFormat::Grouped => edited(file, root, |entries| Ok(merge(entries, entry(&command)))),
@@ -360,7 +364,7 @@ pub(super) fn installed(agent: &Agent, binary: &Path) -> Result<Option<String>, 
 
 /// Reads the agent's hooks file and writes nothing: its text with the hook taken out, or `None`
 /// where there is none.
-pub(super) fn uninstalled(agent: &Agent) -> Result<Option<String>, Failure> {
+pub(in crate::cli) fn uninstalled(agent: &Agent) -> Result<Option<String>, Failure> {
     planned(agent, |file, root| match agent.hook_format() {
         HookFormat::Grouped => edited(file, root, |entries| Ok(remove(entries))),
         HookFormat::Named => edited_named(file, root, |object| Ok(remove_named(object))),
@@ -370,7 +374,7 @@ pub(super) fn uninstalled(agent: &Agent) -> Result<Option<String>, Failure> {
 /// Reads the agent's hooks file and writes nothing: whether it holds a hook, and its text with
 /// one hook, running `binary`, or `None` where that is what it holds; `binary` is asked for
 /// only where a hook is there.
-pub(super) fn refreshed<'p>(
+pub(in crate::cli) fn refreshed<'p>(
     agent: &Agent,
     binary: impl FnOnce() -> Result<&'p Path, Failure>,
 ) -> Result<(bool, Option<String>), Failure> {

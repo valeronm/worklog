@@ -361,7 +361,7 @@ where
 
 fn listed(deps: &ReadDeps, json: bool, command: &ListCommand) -> Result<Output, Failure> {
     Ok(match command {
-        ListCommand::Drafts => output(&draft::drafts(deps)?, json),
+        ListCommand::Drafts => output(&worklog_app::drafts::drafts(deps)?, json),
         ListCommand::Topics { topic, ended } => {
             output(&list::topics(deps, topic.as_deref(), *ended)?, json)
         }

@@ -38,14 +38,15 @@ pub(super) fn nothing() -> String {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::super::agents::Placed;
-    use super::super::host::Initialized;
     use super::super::render::{Render, output};
+    use super::super::tool::agents::Placed;
+    use super::super::tool::host::Initialized;
     use super::*;
     use worklog_app::activity::{self, Activity};
     use worklog_app::check::Check;
     use worklog_app::context::Context;
-    use worklog_app::draft::{DraftRow, ShownDraft};
+    use worklog_app::draft::ShownDraft;
+    use worklog_app::drafts::DraftRow;
     use worklog_app::followup::{Made, NewFollowup, TriggerArg};
     use worklog_app::list::{ClaimRow, EntryRow, FactRow, ForkRow, TopicRow};
     use worklog_app::machines::PLACEHOLDER;
@@ -448,7 +449,7 @@ mod tests {
 
     fn drafts() -> Vec<(Vec<DraftRow>, Value)> {
         let (mut world, lantern, atlas) = world_with_atlas();
-        let none = draft::drafts(&world.deps().read()).unwrap();
+        let none = worklog_app::drafts::drafts(&world.deps().read()).unwrap();
         world.host.set_session(Some(lamp_session()));
         draft::checkout(&world.deps(), "lantern").unwrap();
         world.host.set_session(None);
@@ -465,7 +466,7 @@ mod tests {
                 "age_seconds": 761,
             })
         };
-        let at_a_terminal = draft::drafts(&world.deps().read()).unwrap();
+        let at_a_terminal = worklog_app::drafts::drafts(&world.deps().read()).unwrap();
         let expected = json!([
             row(
                 &lantern,
@@ -475,13 +476,13 @@ mod tests {
             row(&atlas, "atlas", json!({"type": "no_session"})),
         ]);
         world.host.set_session(Some(lamp_session()));
-        let in_the_session = draft::drafts(&world.deps().read()).unwrap();
+        let in_the_session = worklog_app::drafts::drafts(&world.deps().read()).unwrap();
         let this = json!([
             row(&lantern, "lantern", json!({"type": "this_session"})),
             row(&atlas, "atlas", json!({"type": "no_session"})),
         ]);
         world.drafts.break_draft(&atlas);
-        let broken = draft::drafts(&world.deps().read()).unwrap();
+        let broken = worklog_app::drafts::drafts(&world.deps().read()).unwrap();
         let with_broken = json!([
             row(&lantern, "lantern", json!({"type": "this_session"})),
             {

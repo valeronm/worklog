@@ -18,7 +18,7 @@ use worklog_schema::kind::{Reference, Role};
 use worklog_schema::{Claim, Content, KindOf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Misfit {
+pub(crate) enum Misfit {
     Missing,
     NotA(KindOf),
     Unread,
@@ -48,7 +48,7 @@ pub struct StaleLink {
 }
 
 impl StaleLink {
-    pub(super) fn new(text: &str, unfit: Option<(rows::Reference, Misfit)>) -> StaleLink {
+    pub(crate) fn new(text: &str, unfit: Option<(rows::Reference, Misfit)>) -> StaleLink {
         let (target, what) = match unfit {
             Some((target, misfit)) => (Some(target), misfit.to_string()),
             None => (None, "resolves to nothing".to_owned()),
@@ -71,7 +71,7 @@ impl fmt::Display for StaleLink {
     }
 }
 
-pub(super) fn stale_link(
+pub(crate) fn stale_link(
     lookup: &Lookup,
     text: &str,
     found: Option<&DocumentId>,
@@ -89,18 +89,18 @@ pub(super) fn stale_link(
 }
 
 // An entry's links cite what was true on its day, and a claim holds none.
-pub(super) fn links_are_checked(kind: KindOf) -> bool {
+pub(crate) fn links_are_checked(kind: KindOf) -> bool {
     match kind {
         KindOf::Topic | KindOf::Fact | KindOf::Followup => true,
         KindOf::Entry | KindOf::Claim => false,
     }
 }
 
-pub(super) fn holds_topic_open(reference: &Reference) -> bool {
+pub(crate) fn holds_topic_open(reference: &Reference) -> bool {
     reference.holds_open && reference.target == Some(KindOf::Topic)
 }
 
-pub(super) fn closing_edge<E: Borrow<Edges>>(
+pub(crate) fn closing_edge<E: Borrow<Edges>>(
     topic: &DocumentId,
     edges: &Edges,
     edges_of: impl Fn(&DocumentId) -> Option<E> + Copy,
@@ -130,7 +130,7 @@ fn same_scope(one: &Content, other: &Content) -> bool {
     }
 }
 
-pub(super) fn referencable(lookup: &Lookup, address: &str) -> Result<DocumentId, Failure> {
+pub(crate) fn referencable(lookup: &Lookup, address: &str) -> Result<DocumentId, Failure> {
     let id = lookup.one(address)?;
     match fits(lookup, &id, Some(KindOf::Topic), true)? {
         None => Ok(id),
@@ -139,7 +139,7 @@ pub(super) fn referencable(lookup: &Lookup, address: &str) -> Result<DocumentId,
     }
 }
 
-pub(super) fn fits(
+pub(crate) fn fits(
     lookup: &Lookup,
     id: &DocumentId,
     kind: Option<KindOf>,
@@ -164,7 +164,7 @@ pub(super) fn fits(
     Ok(None)
 }
 
-pub(super) fn other_holders<'i>(
+pub(crate) fn other_holders<'i>(
     lookup: &Lookup,
     id: &DocumentId,
     content: &Content,
@@ -187,7 +187,7 @@ fn holds_name_of(lookup: &Lookup, holder: &DocumentId, content: &Content) -> Res
     }))
 }
 
-pub(super) fn name_is_free(
+pub(crate) fn name_is_free(
     lookup: &Lookup,
     id: &DocumentId,
     content: &Content,
@@ -199,7 +199,7 @@ pub(super) fn name_is_free(
     name_is_free_as(lookup, id, &what, content)
 }
 
-pub(super) fn name_is_free_as(
+pub(crate) fn name_is_free_as(
     lookup: &Lookup,
     id: &DocumentId,
     what: &str,
@@ -219,14 +219,14 @@ pub(super) fn name_is_free_as(
     }
 }
 
-pub(super) fn claims_of(
+pub(crate) fn claims_of(
     lookup: &Lookup,
     machine: &DocumentId,
 ) -> Result<Vec<(Rc<Document>, Claim)>, Failure> {
     claims_naming(lookup, Role::Machine, |claim| &claim.machine, machine)
 }
 
-pub(super) fn claims_placing(
+pub(crate) fn claims_placing(
     lookup: &Lookup,
     topic: &DocumentId,
 ) -> Result<Vec<(Rc<Document>, Claim)>, Failure> {

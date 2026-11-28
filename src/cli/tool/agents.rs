@@ -3,21 +3,22 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::args::{AgentsAction, Shell};
-use super::json::Pinned;
-use super::render::{Output, Render, Stopped, output};
 use super::sandbox::Edit;
 use super::skill::SKILL;
-use super::{Environment, NAME, complete, hook, sandbox};
+use super::{hook, sandbox};
+use crate::cli::args::{AgentsAction, Shell};
+use crate::cli::json::Pinned;
+use crate::cli::render::{Output, Render, Stopped, output};
+use crate::cli::{Environment, NAME, complete};
 use worklog_app::Failure;
 use worklog_wiring::Agent;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub(super) struct Placed {
+pub(in crate::cli) struct Placed {
     pub written: Vec<String>,
 }
 
-pub(super) fn lines(written: &[String]) -> String {
+pub(in crate::cli) fn lines(written: &[String]) -> String {
     written
         .iter()
         .flat_map(|path| [path.as_str(), "\n"])
@@ -31,13 +32,13 @@ impl Render for Placed {
 }
 
 #[derive(Default)]
-pub(super) struct Done {
-    pub(super) written: Vec<String>,
-    pub(super) notes: Vec<String>,
+pub(in crate::cli) struct Done {
+    pub(in crate::cli) written: Vec<String>,
+    pub(in crate::cli) notes: Vec<String>,
 }
 
 impl Done {
-    pub(super) fn wrote(&mut self, path: &Path) {
+    pub(in crate::cli) fn wrote(&mut self, path: &Path) {
         self.written.push(path.display().to_string());
     }
 
@@ -74,7 +75,7 @@ impl Done {
         Ok(())
     }
 
-    pub(super) fn ended<T: Render + Serialize + Pinned>(
+    pub(in crate::cli) fn ended<T: Render + Serialize + Pinned>(
         self,
         ended: Result<(), Failure>,
         json: bool,
@@ -103,7 +104,7 @@ fn unfound(environment: &Environment) -> Result<Option<String>, Failure> {
     }))
 }
 
-pub(super) fn unoffered(environment: &Environment) -> Option<String> {
+pub(in crate::cli) fn unoffered(environment: &Environment) -> Option<String> {
     let why = unfound(environment).ok().flatten()?;
     Some(format!(
         "{why}; `{NAME} agents install` sets the agents up once it is"
@@ -128,7 +129,9 @@ fn present(known: Vec<Agent>) -> Result<Vec<Agent>, Failure> {
 }
 
 /// The agents present on this host, by name; none on a host with no home directory.
-pub(super) fn present_names(environment: &Environment) -> Result<Vec<&'static str>, Failure> {
+pub(in crate::cli) fn present_names(
+    environment: &Environment,
+) -> Result<Vec<&'static str>, Failure> {
     if worklog_wiring::homes(environment.variable)?.is_empty() {
         return Ok(Vec::new());
     }
@@ -153,14 +156,14 @@ fn checked(
 /// An install with every refusal behind it: the binary's path is known, is the one `PATH` finds
 /// and makes a command, an agent is present, and each hooks file and config was edited in
 /// memory.
-pub(super) struct Placing {
+pub(in crate::cli) struct Placing {
     agents: Vec<Agent>,
     binary: PathBuf,
     drafts: PathBuf,
 }
 
 impl Placing {
-    pub(super) fn on_this_host(environment: &Environment) -> Result<Placing, Failure> {
+    pub(in crate::cli) fn on_this_host(environment: &Environment) -> Result<Placing, Failure> {
         if let Some(why) = unfound(environment)? {
             return Err(Failure::Refused(why));
         }
@@ -188,7 +191,7 @@ impl Placing {
         sandbox::installed(agent, &self.drafts)
     }
 
-    pub(super) fn install_into(&self, done: &mut Done) -> Result<(), Failure> {
+    pub(in crate::cli) fn install_into(&self, done: &mut Done) -> Result<(), Failure> {
         for agent in &self.agents {
             done.wrote(&agent.write_skill(SKILL)?);
             if let Some(rule) = agent.write_rule()? {
@@ -207,7 +210,7 @@ impl Placing {
 }
 
 /// A refresh planned and not yet written: each hooks file and config was edited in memory.
-pub(super) struct Refreshing {
+pub(in crate::cli) struct Refreshing {
     refreshed: Vec<Refreshed>,
     drafts: PathBuf,
     fish: Option<Fish>,
@@ -239,7 +242,7 @@ impl Refreshed {
 impl Refreshing {
     /// `None`, with a note in `done`, when an agent holds the skill or the hook, or `fish`, the
     /// file fish's completions go in, is given, and this binary is not the one `PATH` finds.
-    pub(super) fn on_this_host(
+    pub(in crate::cli) fn on_this_host(
         environment: &Environment,
         fish: Option<PathBuf>,
         done: &mut Done,
@@ -277,7 +280,7 @@ impl Refreshing {
         }))
     }
 
-    pub(super) fn write_into(
+    pub(in crate::cli) fn write_into(
         &self,
         environment: &Environment,
         done: &mut Done,
@@ -327,13 +330,13 @@ fn refresh_into(environment: &Environment, done: &mut Done) -> Result<(), Failur
 
 /// `on_this_host` refuses before anything is written, unless the binary is the one `PATH` finds
 /// and each hooks file and config edits cleanly in memory.
-pub(super) struct Uninstalling {
+pub(in crate::cli) struct Uninstalling {
     agents: Vec<Agent>,
     drafts: PathBuf,
 }
 
 impl Uninstalling {
-    pub(super) fn on_this_host(environment: &Environment) -> Result<Uninstalling, Failure> {
+    pub(in crate::cli) fn on_this_host(environment: &Environment) -> Result<Uninstalling, Failure> {
         if let Some(why) = unfound(environment)? {
             return Err(Failure::Refused(why));
         }
@@ -350,7 +353,7 @@ impl Uninstalling {
         sandbox::uninstalled(agent, &self.drafts)
     }
 
-    pub(super) fn uninstall_into(&self, done: &mut Done) -> Result<(), Failure> {
+    pub(in crate::cli) fn uninstall_into(&self, done: &mut Done) -> Result<(), Failure> {
         for agent in &self.agents {
             if let Some(dir) = agent.remove_skill()? {
                 done.wrote(&dir);
@@ -365,7 +368,7 @@ impl Uninstalling {
     }
 }
 
-pub(super) fn run(
+pub(in crate::cli) fn run(
     action: AgentsAction,
     environment: &Environment,
     json: bool,

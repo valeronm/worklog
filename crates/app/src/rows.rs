@@ -29,7 +29,7 @@ pub struct Reference {
 }
 
 impl Reference {
-    pub(super) fn to(document: &DocumentId, label: String, ended: Option<String>) -> Reference {
+    pub(crate) fn to(document: &DocumentId, label: String, ended: Option<String>) -> Reference {
         Reference {
             document: document.clone(),
             label,
@@ -56,7 +56,7 @@ pub struct Addressed {
 }
 
 impl Addressed {
-    pub(super) fn of(reference: Reference, names: &Names) -> Result<Addressed, Failure> {
+    pub(crate) fn of(reference: Reference, names: &Names) -> Result<Addressed, Failure> {
         Ok(Addressed {
             address: names.address(&reference.document, &reference.label)?,
             document: reference.document,
@@ -93,18 +93,18 @@ pub struct Row {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Shown<'d> {
-    pub(super) row: Row,
-    pub(super) head: &'d Header,
-    pub(super) record: Record,
+pub(crate) struct Shown<'d> {
+    pub(crate) row: Row,
+    pub(crate) head: &'d Header,
+    pub(crate) record: Record,
 }
 
-pub(super) fn row<'d>(topics: &Topics, document: &'d Document) -> Option<Shown<'d>> {
+pub(crate) fn row<'d>(topics: &Topics, document: &'d Document) -> Option<Shown<'d>> {
     Some(row_at(topics, document, row_head(document)?))
 }
 
 /// The head must be the one `row_head` gives for `document`.
-pub(super) fn row_at<'d>(
+pub(crate) fn row_at<'d>(
     topics: &Topics,
     document: &'d Document,
     (head, record): Read<'d>,
@@ -126,7 +126,7 @@ pub(super) fn row_at<'d>(
     Shown { row, head, record }
 }
 
-pub(super) fn members(
+pub(crate) fn members(
     lookup: &Lookup,
     kind: KindOf,
     topics: &BTreeSet<DocumentId>,
@@ -139,16 +139,16 @@ pub(super) fn members(
     lookup.holders(kind, key, &topics, ended)
 }
 
-pub(super) fn memberships(document: &Document, kind: KindOf, ended: bool) -> BTreeSet<DocumentId> {
+pub(crate) fn memberships(document: &Document, kind: KindOf, ended: bool) -> BTreeSet<DocumentId> {
     let held = membership_key(kind).map(|key| held_under(document, kind, key, ended));
     (held.into_iter().flatten())
         .filter_map(|text| DocumentId::parse(text).ok())
         .collect()
 }
 
-pub(super) type Filed = BTreeMap<DocumentId, Vec<Rc<Document>>>;
+pub(crate) type Filed = BTreeMap<DocumentId, Vec<Rc<Document>>>;
 
-pub(super) fn filed_by_topic(
+pub(crate) fn filed_by_topic(
     lookup: &Lookup,
     kind: KindOf,
     topics: &BTreeSet<DocumentId>,
@@ -162,7 +162,7 @@ pub(super) fn filed_by_topic(
     Ok(grouped)
 }
 
-pub(super) fn filed(grouped: &Filed, topics: &BTreeSet<DocumentId>) -> Vec<Rc<Document>> {
+pub(crate) fn filed(grouped: &Filed, topics: &BTreeSet<DocumentId>) -> Vec<Rc<Document>> {
     let mut found: BTreeMap<&DocumentId, &Rc<Document>> = BTreeMap::new();
     for topic in topics {
         for document in grouped.get(topic).into_iter().flatten() {
@@ -172,30 +172,30 @@ pub(super) fn filed(grouped: &Filed, topics: &BTreeSet<DocumentId>) -> Vec<Rc<Do
     found.into_values().cloned().collect()
 }
 
-pub(super) fn is_idea(content: &Content) -> bool {
+pub(crate) fn is_idea(content: &Content) -> bool {
     Category::of(content) == Category::Idea
 }
 
-pub(super) struct Counts {
-    pub(super) facts: usize,
-    pub(super) ideas: usize,
-    pub(super) open: usize,
+pub(crate) struct Counts {
+    pub(crate) facts: usize,
+    pub(crate) ideas: usize,
+    pub(crate) open: usize,
 }
 
-pub(super) struct Filings {
-    pub(super) facts: Filed,
-    pub(super) followups: Filed,
+pub(crate) struct Filings {
+    pub(crate) facts: Filed,
+    pub(crate) followups: Filed,
 }
 
 impl Filings {
-    pub(super) fn of(lookup: &Lookup, topics: &BTreeSet<DocumentId>) -> Result<Filings, Failure> {
+    pub(crate) fn of(lookup: &Lookup, topics: &BTreeSet<DocumentId>) -> Result<Filings, Failure> {
         Ok(Filings {
             facts: filed_by_topic(lookup, KindOf::Fact, topics)?,
             followups: filed_by_topic(lookup, KindOf::Followup, topics)?,
         })
     }
 
-    pub(super) fn counts(&self, topics: &BTreeSet<DocumentId>) -> Counts {
+    pub(crate) fn counts(&self, topics: &BTreeSet<DocumentId>) -> Counts {
         let held = filed(&self.facts, topics);
         let ideas = (held.iter().filter_map(|fact| row_head(fact)))
             .filter(|(_, record)| is_idea(&record.content))
@@ -212,7 +212,7 @@ fn membership_key(kind: KindOf) -> Option<&'static str> {
     kind.key_where(|reference| reference.role == Role::Filed)
 }
 
-pub(super) fn reading<'a>(
+pub(crate) fn reading<'a>(
     deps: &ReadDeps<'a>,
     address: Option<&str>,
 ) -> Result<(Lookup<'a>, Topics, Option<DocumentId>), Failure> {
@@ -241,7 +241,7 @@ pub struct FollowupRow {
     pub about: Option<Reference>,
 }
 
-pub(super) fn urgency(trigger: Option<&Trigger>, today: Date) -> (u8, Option<Date>) {
+pub(crate) fn urgency(trigger: Option<&Trigger>, today: Date) -> (u8, Option<Date>) {
     match trigger {
         Some(Trigger::LookAgain { on, .. }) => (u8::from(*on > today), Some(*on)),
         Some(Trigger::Touching(_)) => (2, None),
@@ -249,7 +249,7 @@ pub(super) fn urgency(trigger: Option<&Trigger>, today: Date) -> (u8, Option<Dat
     }
 }
 
-pub(super) fn followup_rows(
+pub(crate) fn followup_rows(
     lookup: &Lookup,
     topics: &Topics,
     shown: Vec<Shown>,
@@ -290,14 +290,14 @@ pub(super) fn followup_rows(
     Ok(rows.into_iter().map(|(_, row)| row).collect())
 }
 
-pub(super) fn by_label<T>(rows: &mut [T], row_of: impl Fn(&T) -> &Row) {
+pub(crate) fn by_label<T>(rows: &mut [T], row_of: impl Fn(&T) -> &Row) {
     rows.sort_by(|a, b| {
         let (a, b) = (row_of(a), row_of(b));
         (&a.label, &a.document).cmp(&(&b.label, &b.document))
     });
 }
 
-pub(super) fn documents(
+pub(crate) fn documents(
     lookup: &Lookup,
     topics: &Topics,
     kind: KindOf,
@@ -318,7 +318,7 @@ pub(super) fn documents(
     }
 }
 
-pub(super) fn shown<'d>(
+pub(crate) fn shown<'d>(
     topics: &Topics,
     documents: &'d [Rc<Document>],
     ended: bool,

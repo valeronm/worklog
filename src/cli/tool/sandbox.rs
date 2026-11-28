@@ -63,10 +63,10 @@ fn edited(text: &str, root: &str, change: Change) -> Result<Option<String>, Stri
 }
 
 /// An agent's sandbox config with the text it is to be written with.
-pub(super) struct Edit {
-    pub(super) config: SandboxConfig,
-    pub(super) text: String,
-    pub(super) grants: Option<PathBuf>,
+pub(in crate::cli) struct Edit {
+    pub(in crate::cli) config: SandboxConfig,
+    pub(in crate::cli) text: String,
+    pub(in crate::cli) grants: Option<PathBuf>,
 }
 
 fn planned(agent: &Agent, drafts: &Path, change: Change) -> Result<Option<Edit>, Failure> {
@@ -87,7 +87,7 @@ fn planned(agent: &Agent, drafts: &Path, change: Change) -> Result<Option<Edit>,
 /// Reads the agent's config and writes nothing: its text with `drafts` among the writable
 /// roots, or `None` where it is there or the agent has no config; a refusal where the file is
 /// not TOML or its roots are not a table holding an array.
-pub(super) fn installed(agent: &Agent, drafts: &Path) -> Result<Option<Edit>, Failure> {
+pub(in crate::cli) fn installed(agent: &Agent, drafts: &Path) -> Result<Option<Edit>, Failure> {
     let edit = planned(agent, drafts, add)?;
     Ok(edit.map(|edit| Edit {
         grants: Some(drafts.to_owned()),
@@ -97,7 +97,7 @@ pub(super) fn installed(agent: &Agent, drafts: &Path) -> Result<Option<Edit>, Fa
 
 /// Reads the agent's config and writes nothing: its text with `drafts` taken out of the
 /// writable roots, or `None` where it is not there.
-pub(super) fn uninstalled(agent: &Agent, drafts: &Path) -> Result<Option<Edit>, Failure> {
+pub(in crate::cli) fn uninstalled(agent: &Agent, drafts: &Path) -> Result<Option<Edit>, Failure> {
     planned(agent, drafts, remove)
 }
 

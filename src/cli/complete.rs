@@ -8,7 +8,7 @@ use super::args::{Cli, Shell};
 use super::render::Output;
 use super::{Environment, NAME, hook};
 use worklog_app::offer::{self, Offered, Wanted};
-use worklog_app::{Failure, ReadDeps, draft};
+use worklog_app::{Failure, ReadDeps};
 use worklog_schema::{KindOf, Reason};
 
 type Listed = Result<Vec<CompletionCandidate>, Failure>;
@@ -111,11 +111,14 @@ fn machine_addresses(deps: &ReadDeps) -> Listed {
 }
 
 fn draft_names(deps: &ReadDeps) -> Listed {
-    let candidate = |row: &draft::DraftRow| match row {
-        draft::DraftRow::Open(open) => Some(described(&open.label, &open.kind)),
-        draft::DraftRow::Broken(_) => None,
+    let candidate = |row: &worklog_app::drafts::DraftRow| match row {
+        worklog_app::drafts::DraftRow::Open(open) => Some(described(&open.label, &open.kind)),
+        worklog_app::drafts::DraftRow::Broken(_) => None,
     };
-    Ok(draft::drafts(deps)?.iter().filter_map(candidate).collect())
+    Ok(worklog_app::drafts::drafts(deps)?
+        .iter()
+        .filter_map(candidate)
+        .collect())
 }
 
 fn reason_words() -> Vec<CompletionCandidate> {

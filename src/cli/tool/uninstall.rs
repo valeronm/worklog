@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use super::agents::{Done, Placed, Uninstalling};
-use super::render::{Output, Stopped};
-use super::{Environment, NAME, said, wired};
+use crate::cli::render::{Output, Stopped};
+use crate::cli::{Environment, NAME, said, wired};
 use worklog_app::Failure;
 use worklog_wiring::{Closing, HostFiles};
 
@@ -46,7 +46,7 @@ fn uninstall_into(environment: &Environment, done: &mut Done) -> Result<(), Fail
     Ok(())
 }
 
-pub(super) fn run(environment: &Environment, json: bool) -> Result<Output, Stopped> {
+pub(in crate::cli) fn run(environment: &Environment, json: bool) -> Result<Output, Stopped> {
     let mut done = Done::default();
     let ended = uninstall_into(environment, &mut done);
     done.ended(ended, json, |written| Placed { written })

@@ -17,7 +17,8 @@ use serde::Serialize;
 use super::json::{Pinned, nothing, printed};
 use worklog_app::amend::Ended;
 use worklog_app::bulk::Moved;
-use worklog_app::draft::{DraftRow, Opener, ShownDraft};
+use worklog_app::draft::ShownDraft;
+use worklog_app::drafts::{DraftRow, Opener};
 use worklog_app::followup::Made;
 use worklog_app::show::Linker;
 use worklog_app::{DraftRef, Failure, Partly, Reference, Row, Written, counted};
@@ -332,7 +333,7 @@ fn age(seconds: u64) -> String {
 mod tests {
     use super::testing::{row, stamp, to_ended};
     use super::*;
-    use worklog_app::draft::{BrokenRow, OpenDraft};
+    use worklog_app::drafts::{BrokenRow, OpenDraft};
     use worklog_app::show::{Shown, ShownDocument, Unread};
     use worklog_app::testing::{stale_link, to};
     use worklog_domain::testing::{atlas, lantern};

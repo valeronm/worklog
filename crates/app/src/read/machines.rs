@@ -6,9 +6,9 @@ use alloc::rc::Rc;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use crate::draft::usage;
 use crate::heads::{kind_of, unended_heads};
 use crate::lookup::{Lookup, held_by_several};
+use crate::usage;
 use crate::{Failure, ReadDeps};
 use worklog_domain::document::Document;
 use worklog_domain::id::DocumentId;
@@ -30,7 +30,7 @@ pub enum HostName {
 }
 
 /// The topic that is not ended and named `name`; refuses a name several such topics hold.
-pub(super) fn topic_named(lookup: &Lookup, name: &Name) -> Result<Option<DocumentId>, Failure> {
+pub(crate) fn topic_named(lookup: &Lookup, name: &Name) -> Result<Option<DocumentId>, Failure> {
     let holders = lookup.holders(KindOf::Topic, "name", &[name.as_str()], false)?;
     match holders.as_slice() {
         [] => Ok(None),
@@ -80,12 +80,12 @@ pub fn machines(deps: &ReadDeps) -> Result<Vec<String>, Failure> {
 
 /// The topics a stored version carries as its machine, ended or not. Reads every version of
 /// the store.
-pub(super) fn machine_topics(lookup: &Lookup) -> Result<BTreeSet<DocumentId>, Failure> {
+pub(crate) fn machine_topics(lookup: &Lookup) -> Result<BTreeSet<DocumentId>, Failure> {
     written_on(lookup, &lookup.every_document()?)
 }
 
 /// The topics a version of `documents` carries as its machine, ended or not.
-pub(super) fn written_on(
+pub(crate) fn written_on(
     lookup: &Lookup,
     documents: &[Rc<Document>],
 ) -> Result<BTreeSet<DocumentId>, Failure> {

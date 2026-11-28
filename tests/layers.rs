@@ -194,8 +194,18 @@ fn a_result_s_json_is_written_by_hand_for_these_alone() {
     assert_eq!(
         by_hand,
         [
-            format!("{}: Made", app().join("followup.rs").display()),
-            format!("{}: Compared", app().join("show.rs").display()),
+            format!(
+                "{}: Compared",
+                app()
+                    .join("read")
+                    .join("show")
+                    .join("document.rs")
+                    .display()
+            ),
+            format!(
+                "{}: Made",
+                app().join("write").join("followup.rs").display()
+            ),
         ]
     );
 }
@@ -852,7 +862,7 @@ fn every_scenario_makes_its_command_where_the_releases_are_given() {
         );
     }
     assert_eq!(broken, [""; 0]);
-    let text = fs::read_to_string(tests.join("cli.rs")).expect("the scenarios");
+    let text = fs::read_to_string(tests.join("cli").join("main.rs")).expect("the scenarios");
     assert!(text.contains("\n    fn program(&self, binary: &Path) -> Command {\n"));
     assert!(text.contains("\nconst RELEASES: &str = \"WORKLOG_RELEASES\";\n"));
     assert!(text.contains("\nconst OVERRIDE: &str = \"WORKLOG_HOME\";\n"));
@@ -902,14 +912,19 @@ fn app() -> PathBuf {
     layer("app")
 }
 
-const WRITES: [&str; 11] = [
-    "amend", "bulk", "claim", "draft", "followup", "fork", "live", "record", "save", "setup",
-    "upgrade",
-];
-const SHARED: [&str; 5] = ["heads", "lookup", "lib", "rules", "testing"];
-const WRITES_A_READ_MAY_NOT_USE: [&str; 10] = [
-    "amend", "bulk", "claim", "followup", "fork", "live", "record", "save", "setup", "upgrade",
-];
+fn write_modules() -> Vec<String> {
+    let mut modules = vec!["write".to_owned()];
+    for entry in fs::read_dir(app().join("write")).expect("write modules") {
+        let path = entry.expect("a write module").path();
+        let name = module_of(&path.display().to_string());
+        if name != "mod" {
+            modules.push(name);
+        }
+    }
+    modules.sort();
+    modules.dedup();
+    modules
+}
 
 const TEST_SUPPORT: &str = "testing";
 
@@ -1005,11 +1020,11 @@ fn one_use_case_appends_to_the_usage_log() {
     assert_eq!(
         reached,
         [
-            format!("crates/app/src/activity.rs: {READS}"),
             format!("crates/app/src/lib.rs: {HANDS_ON}"),
-            format!("crates/app/src/record.rs: {APPENDS}"),
-            format!("crates/app/src/usage.rs: {READS}"),
-            format!("crates/app/src/usage.rs: {READS}"),
+            format!("crates/app/src/read/activity.rs: {READS}"),
+            format!("crates/app/src/read/usage.rs: {READS}"),
+            format!("crates/app/src/read/usage.rs: {READS}"),
+            format!("crates/app/src/write/record.rs: {APPENDS}"),
             format!("crates/wiring/src/lib.rs: {HANDS_ON}"),
         ]
     );
@@ -1055,22 +1070,17 @@ fn write_dependencies_named(text: &str) -> Vec<String> {
 }
 
 fn write_reached(text: &str) -> Vec<String> {
-    modules_named(text, "crate", &WRITES_A_READ_MAY_NOT_USE)
+    let writes = write_modules();
+    let names: Vec<&str> = writes.iter().map(String::as_str).collect();
+    modules_named(text, "crate", &names)
 }
 
 #[test]
 fn a_read_takes_no_write_dependencies_and_decides_no_ending() {
     let mut found = Vec::new();
-    sources(&app(), &mut found);
-    let mut reads = 0;
+    sources(&app().join("read"), &mut found);
+    assert!(!found.is_empty());
     for (path, text) in found {
-        let relative = Path::new(&path).strip_prefix(app()).expect("an app source");
-        let root = relative.components().next().expect("a module");
-        let module = module_of(&root.as_os_str().to_string_lossy());
-        if WRITES.contains(&module.as_str()) || SHARED.contains(&module.as_str()) {
-            continue;
-        }
-        reads += 1;
         let shipped = outside_tests(&text);
         assert_eq!(write_dependencies_named(shipped), [""; 0], "{path}");
         assert_eq!(ending_read(shipped), [""; 0], "{path}");
@@ -1080,14 +1090,13 @@ fn a_read_takes_no_write_dependencies_and_decides_no_ending() {
             "{path} holds `Record::read`"
         );
     }
-    assert!(reads > 0);
 }
 
 #[test]
 fn a_read_that_names_a_write_use_case_is_found() {
     for clean in [
         "use crate::{Failure, ReadDeps, list};",
-        "use crate::draft::{DraftRow, drafts};",
+        "use crate::drafts::{DraftRow, drafts};",
         "// crate::save::save stores it.\nlet save = 1;",
         "let record = shown.record; let claim = row.claim;",
     ] {
@@ -1097,6 +1106,10 @@ fn a_read_that_names_a_write_use_case_is_found() {
         (
             "use crate::{Failure, amend};",
             "names `crate::amend` as `crate::amend`",
+        ),
+        (
+            "use crate::draft::checkout;",
+            "names `crate::draft` as `crate::draft::checkout`",
         ),
         (
             "use super::{save::save};",
@@ -1349,7 +1362,9 @@ fn a_crate_named_another_way_is_found() {
 }
 
 fn write_use_case_named(text: &str) -> Vec<String> {
-    modules_named(text, APP_CRATE, &WRITES)
+    let writes = write_modules();
+    let names: Vec<&str> = writes.iter().map(String::as_str).collect();
+    modules_named(text, APP_CRATE, &names)
 }
 
 fn web() -> PathBuf {

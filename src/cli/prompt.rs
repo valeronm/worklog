@@ -3,9 +3,9 @@
 use std::io::{BufRead, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use super::agents::{self, Placing};
-use super::host::initialized;
 use super::render::{Output, Stopped};
+use super::tool::agents::{self, Placing};
+use super::tool::host::initialized;
 use super::{Environment, NAME, said};
 use worklog_app::machines::{self, HostName};
 use worklog_app::setup::Joining;

@@ -1,7 +1,7 @@
 use alloc::rc::Rc;
 use alloc::string::String;
 
-use crate::draft::is_drafted;
+use crate::drafts::is_drafted;
 use crate::lookup::{Lookup, refuse_ended};
 use crate::save::{Admitted, stepped};
 use crate::{Deps, Failure, Written};
@@ -9,18 +9,18 @@ use worklog_domain::id::DocumentId;
 use worklog_domain::version::{Fields, Version};
 use worklog_schema::{Record, step};
 
-pub(super) struct Open {
+pub(crate) struct Open {
     pub id: DocumentId,
     pub label: String,
     pub head: Rc<Version>,
     pub record: Record,
 }
 
-pub(super) fn open(deps: &Deps, lookup: &Lookup, address: &str) -> Result<Open, Failure> {
+pub(crate) fn open(deps: &Deps, lookup: &Lookup, address: &str) -> Result<Open, Failure> {
     opened(deps, lookup, lookup.one(address)?)
 }
 
-pub(super) fn opened(deps: &Deps, lookup: &Lookup, id: DocumentId) -> Result<Open, Failure> {
+pub(crate) fn opened(deps: &Deps, lookup: &Lookup, id: DocumentId) -> Result<Open, Failure> {
     let label = lookup.label(&id)?;
     let drafted = is_drafted(&deps.read(), &id)?;
     let (head, record) = lookup.writable(&id, drafted, &label)?;
@@ -33,15 +33,15 @@ pub(super) fn opened(deps: &Deps, lookup: &Lookup, id: DocumentId) -> Result<Ope
 }
 
 impl Open {
-    pub(super) fn unended(&self) -> Result<(), Failure> {
+    pub(crate) fn unended(&self) -> Result<(), Failure> {
         refuse_ended(&self.record, &self.label)
     }
 
-    pub(super) fn shown(&self) -> Fields {
+    pub(crate) fn shown(&self) -> Fields {
         step::shown(&self.head.fields)
     }
 
-    pub(super) fn checked(
+    pub(crate) fn checked(
         &self,
         deps: &Deps,
         lookup: &Lookup,
@@ -59,7 +59,7 @@ impl Open {
         )
     }
 
-    pub(super) fn store(
+    pub(crate) fn store(
         &self,
         deps: &Deps,
         lookup: &Lookup,

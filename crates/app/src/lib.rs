@@ -22,46 +22,31 @@ use worklog_domain::ports::{
 use worklog_domain::version::Kind;
 use worklog_schema::{Date, Directory, KindOf, SchemaError};
 
-pub mod activity;
-pub mod amend;
-pub mod bulk;
-pub mod check;
-pub mod claim;
-pub mod context;
-pub mod draft;
-pub mod followup;
-pub mod fork;
 mod heads;
-pub mod holdings;
 mod index;
-pub mod list;
-mod live;
 mod lookup;
-pub mod machines;
-pub mod offer;
-pub mod record;
+pub mod read;
 mod rows;
 mod rules;
-pub mod save;
-pub mod search;
-pub mod setup;
-pub mod show;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
-pub mod upgrade;
-pub mod usage;
+pub mod write;
 
 pub use lookup::Stored;
+pub use read::{
+    activity, check, context, drafts, holdings, list, machines, offer, search, show, usage,
+};
 pub use rows::{Addressed, FollowupRow, Reference, Row, TriggerShown};
 pub use rules::StaleLink;
+pub use write::{amend, bulk, claim, draft, followup, fork, record, save, setup, upgrade};
 
 /// Read access to stored documents, drafts, usage, host state, and the clock.
 ///
 /// ```
-/// use worklog_app::{Failure, ReadDeps, context, draft, list, show, usage};
+/// use worklog_app::{Failure, ReadDeps, context, drafts, list, show, usage};
 /// fn read(deps: &ReadDeps) -> Result<(), Failure> {
 ///     list::facts(deps, None, false)?;
-///     draft::drafts(deps)?;
+///     drafts::drafts(deps)?;
 ///     context::context(deps, "/srv")?;
 ///     show::diff(deps, "lantern", None)?;
 ///     usage::usage(deps, None, None, None)?;
@@ -238,8 +223,12 @@ impl From<SchemaError> for Failure {
     }
 }
 
-fn kind_named(kind: KindOf) -> Kind {
+pub(crate) fn kind_named(kind: KindOf) -> Kind {
     Kind::parse(kind.word()).expect("a kind word is a kind")
+}
+
+pub(crate) fn usage(error: impl fmt::Display) -> Failure {
+    Failure::Usage(error.to_string())
 }
 
 pub(crate) fn text(value: impl Into<String>) -> Value {

@@ -7,10 +7,10 @@ use serde::Serialize;
 use toml::Value;
 
 use crate::heads::texts;
-use crate::live::{Open, opened};
 use crate::lookup::{Lookup, only};
 use crate::rules::referencable;
 use crate::save::Admitted;
+use crate::write::live::{Open, opened};
 use crate::{Deps, Failure, Partly, Reference, Written, text};
 use worklog_domain::id::DocumentId;
 use worklog_domain::version::Fields;

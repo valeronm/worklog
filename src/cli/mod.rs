@@ -1,21 +1,16 @@
 //! Argument parsing and rendering. stdout carries data only and refusals and notes go to
 //! stderr; exit 1 is a refusal or a store problem and 2 a usage error.
 
-mod agents;
 mod args;
 mod complete;
-mod hook;
-mod host;
 mod json;
 mod log;
 mod prompt;
-mod refresh;
 mod render;
 mod run;
-mod sandbox;
-mod skill;
-mod uninstall;
-mod upgrade;
+mod tool;
+
+use tool::{agents, hook, host, refresh, uninstall, upgrade};
 
 use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};

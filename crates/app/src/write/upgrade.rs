@@ -7,7 +7,7 @@ use core::cmp::Ordering;
 
 use serde::Serialize;
 
-use super::Failure;
+use crate::Failure;
 use worklog_domain::ports::{Binary, Refreshed, Releases};
 use worklog_domain::release::{Built, ReleaseVersion, verify};
 

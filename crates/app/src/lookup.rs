@@ -19,7 +19,7 @@ use worklog_domain::version::{Header, Kind, ReadError, Version};
 use worklog_schema::address::{Address, Candidate, Found, Holds, choose, displayed, holds};
 use worklog_schema::{Content, Date, KindOf, Name, Record};
 
-pub(super) fn with_article(word: &str) -> String {
+pub(crate) fn with_article(word: &str) -> String {
     let article = if word.starts_with(['a', 'e', 'i', 'o', 'u']) {
         "an"
     } else {
@@ -28,11 +28,11 @@ pub(super) fn with_article(word: &str) -> String {
     format!("{article} {word}")
 }
 
-pub(super) fn draft_open(what: &str) -> Failure {
+pub(crate) fn draft_open(what: &str) -> Failure {
     Failure::Refused(format!("a draft of {what} is open"))
 }
 
-pub(super) fn unreadable(document: &Document, what: &str) -> Failure {
+pub(crate) fn unreadable(document: &Document, what: &str) -> Failure {
     let newer = |file: &Unreadable| matches!(file.why, ReadError::Newer { .. });
     if document.unreadable().iter().all(newer) {
         return Failure::at(what, "holds a version a newer worklog wrote; upgrade first");
@@ -40,29 +40,29 @@ pub(super) fn unreadable(document: &Document, what: &str) -> Failure {
     Failure::at(what, "holds a version this worklog cannot read")
 }
 
-pub(super) fn forked(what: &str) -> Failure {
+pub(crate) fn forked(what: &str) -> Failure {
     Failure::at(what, "is forked; resolve it first")
 }
 
-pub(super) fn no_head_reads(what: &str) -> Failure {
+pub(crate) fn no_head_reads(what: &str) -> Failure {
     Failure::at(
         what,
         "no head of this fork reads; a newer worklog may be needed",
     )
 }
 
-pub(super) fn refuse_ended(record: &Record, what: &str) -> Result<(), Failure> {
+pub(crate) fn refuse_ended(record: &Record, what: &str) -> Result<(), Failure> {
     if record.ending.is_some() {
         return Err(Failure::at(what, "is ended; reopen it first"));
     }
     Ok(())
 }
 
-pub(super) fn names_no_document(address: &str) -> Failure {
+pub(crate) fn names_no_document(address: &str) -> Failure {
     Failure::at(address, "names no document")
 }
 
-pub(super) fn held_by_several<'i>(
+pub(crate) fn held_by_several<'i>(
     address: &str,
     ids: impl IntoIterator<Item = &'i DocumentId>,
 ) -> Failure {
@@ -73,11 +73,11 @@ pub(super) fn held_by_several<'i>(
     )
 }
 
-pub(super) fn no_such_document(what: &str) -> Failure {
+pub(crate) fn no_such_document(what: &str) -> Failure {
     Failure::at(what, "no such document")
 }
 
-pub(super) fn not_a(kind: KindOf) -> String {
+pub(crate) fn not_a(kind: KindOf) -> String {
     format!("is not {}", with_article(kind.word()))
 }
 
@@ -87,7 +87,7 @@ fn read_or_refuse(head: &Header, what: &str) -> Result<Record, Failure> {
 
 /// The head a write starts from, read: refuses a document with a draft open, one holding a
 /// version that does not read, one with no head or several, and a head that does not read.
-pub(super) fn write_gate<'d>(
+pub(crate) fn write_gate<'d>(
     document: &'d Document,
     drafted: bool,
     what: &str,
@@ -162,7 +162,7 @@ fn named(
 }
 
 /// Each kind is read whole the first time a name of it is asked for.
-pub(super) struct Names<'l, 'a> {
+pub(crate) struct Names<'l, 'a> {
     lookup: &'l Lookup<'a>,
     holders: RefCell<BTreeMap<Held, Vec<Candidate>>>,
     read: RefCell<BTreeSet<&'static str>>,
@@ -170,7 +170,7 @@ pub(super) struct Names<'l, 'a> {
 }
 
 impl<'l, 'a> Names<'l, 'a> {
-    pub(super) fn of(lookup: &'l Lookup<'a>) -> Names<'l, 'a> {
+    pub(crate) fn of(lookup: &'l Lookup<'a>) -> Names<'l, 'a> {
         Names {
             lookup,
             holders: RefCell::default(),
@@ -217,7 +217,7 @@ impl<'l, 'a> Names<'l, 'a> {
 
     /// `label`, the start of the id or the whole id: the first that `Lookup::find` resolves
     /// to the document.
-    pub(super) fn address(&self, id: &DocumentId, label: &str) -> Result<String, Failure> {
+    pub(crate) fn address(&self, id: &DocumentId, label: &str) -> Result<String, Failure> {
         if self.find(label)? == Found::One(id.clone()) {
             return Ok(label.to_owned());
         }
@@ -248,13 +248,13 @@ fn hold(holders: &mut BTreeMap<Held, Vec<Candidate>>, id: &DocumentId, record: &
     }
 }
 
-pub(super) struct Unknown {
-    pub(super) kind: Kind,
-    pub(super) documents: Vec<Rc<Document>>,
+pub(crate) struct Unknown {
+    pub(crate) kind: Kind,
+    pub(crate) documents: Vec<Rc<Document>>,
 }
 
 // One command's view of the store: each question but a body read is put to the store once.
-pub(super) struct Lookup<'a> {
+pub(crate) struct Lookup<'a> {
     store: &'a dyn StoreRead,
     headers: RefCell<BTreeMap<DocumentId, Rc<Document>>>,
     versions: RefCell<BTreeMap<(DocumentId, VersionId), Rc<Version>>>,
@@ -264,7 +264,7 @@ pub(super) struct Lookup<'a> {
 }
 
 impl<'a> Lookup<'a> {
-    pub(super) fn new(stored: Stored<'a>) -> Lookup<'a> {
+    pub(crate) fn new(stored: Stored<'a>) -> Lookup<'a> {
         Lookup {
             store: stored.0,
             headers: RefCell::default(),
@@ -275,7 +275,7 @@ impl<'a> Lookup<'a> {
         }
     }
 
-    pub(super) fn headers(&self, id: &DocumentId) -> Result<Rc<Document>, Failure> {
+    pub(crate) fn headers(&self, id: &DocumentId) -> Result<Rc<Document>, Failure> {
         if let Some(held) = self.headers.borrow().get(id) {
             return Ok(Rc::clone(held));
         }
@@ -288,7 +288,7 @@ impl<'a> Lookup<'a> {
 
     /// The version with its body as its file stands; `what` is refused where the file gives
     /// none.
-    pub(super) fn version(
+    pub(crate) fn version(
         &self,
         document: &DocumentId,
         version: &VersionId,
@@ -309,7 +309,7 @@ impl<'a> Lookup<'a> {
         Ok(held)
     }
 
-    pub(super) fn body(
+    pub(crate) fn body(
         &self,
         document: &DocumentId,
         version: &VersionId,
@@ -328,7 +328,7 @@ impl<'a> Lookup<'a> {
             .collect()
     }
 
-    pub(super) fn of_kind(&self, kind: KindOf) -> Result<Vec<Rc<Document>>, Failure> {
+    pub(crate) fn of_kind(&self, kind: KindOf) -> Result<Vec<Rc<Document>>, Failure> {
         if let Some(answer) = self.kinds.borrow().get(kind.word()) {
             return Ok(answer.clone());
         }
@@ -337,7 +337,7 @@ impl<'a> Lookup<'a> {
         Ok(answer)
     }
 
-    pub(super) fn writable(
+    pub(crate) fn writable(
         &self,
         id: &DocumentId,
         drafted: bool,
@@ -348,7 +348,7 @@ impl<'a> Lookup<'a> {
         Ok((self.version(id, &head.id, what)?, record))
     }
 
-    pub(super) fn only_head(
+    pub(crate) fn only_head(
         &self,
         id: &DocumentId,
         what: &str,
@@ -359,7 +359,7 @@ impl<'a> Lookup<'a> {
     }
 
     // A name is tried before an id prefix.
-    pub(super) fn find(&self, address: &str) -> Result<Found, Failure> {
+    pub(crate) fn find(&self, address: &str) -> Result<Found, Failure> {
         let parsed = Address::parse(address).map_err(|error| Failure::Usage(error.to_string()))?;
         let named = named(&parsed, |held| Ok(choose(&self.holders_of(held)?)))?;
         if named != Found::None {
@@ -383,7 +383,7 @@ impl<'a> Lookup<'a> {
     }
 
     // A target that names nothing, or several documents, links to none.
-    pub(super) fn linked(&self, target: &str) -> Result<Option<DocumentId>, Failure> {
+    pub(crate) fn linked(&self, target: &str) -> Result<Option<DocumentId>, Failure> {
         match self.find(target) {
             Ok(Found::One(id)) => Ok(Some(id)),
             Ok(_) | Err(Failure::Usage(_)) => Ok(None),
@@ -392,7 +392,7 @@ impl<'a> Lookup<'a> {
     }
 
     // A link stored with a document keeps it whatever its text names since.
-    pub(super) fn linked_now(
+    pub(crate) fn linked_now(
         &self,
         text: &str,
         stored: Option<&DocumentId>,
@@ -403,37 +403,37 @@ impl<'a> Lookup<'a> {
         }
     }
 
-    pub(super) fn versions_under(
+    pub(crate) fn versions_under(
         &self,
         prefix: &str,
     ) -> Result<Vec<(DocumentId, VersionId)>, Failure> {
         Ok(self.store.versions_under(prefix)?)
     }
 
-    pub(super) fn one(&self, address: &str) -> Result<DocumentId, Failure> {
+    pub(crate) fn one(&self, address: &str) -> Result<DocumentId, Failure> {
         only(self.find(address)?, address)
     }
 
-    pub(super) fn fact_named(&self, topic: &DocumentId, name: &Name) -> Result<Found, Failure> {
+    pub(crate) fn fact_named(&self, topic: &DocumentId, name: &Name) -> Result<Found, Failure> {
         let held = Held::Fact(topic.clone(), name.clone());
         Ok(choose(&self.holders_of(&held)?))
     }
 
-    pub(super) fn holding_unreadable(&self) -> Result<Vec<Rc<Document>>, Failure> {
+    pub(crate) fn holding_unreadable(&self) -> Result<Vec<Rc<Document>>, Failure> {
         Ok(self.seeded(self.store.unreadable()?))
     }
 
-    pub(super) fn holds_nothing(&self) -> Result<bool, Failure> {
+    pub(crate) fn holds_nothing(&self) -> Result<bool, Failure> {
         Ok(self.store.kinds()?.is_empty() && self.store.unreadable()?.is_empty())
     }
 
-    pub(super) fn is_kind(&self, id: &DocumentId, kind: KindOf) -> Result<bool, Failure> {
+    pub(crate) fn is_kind(&self, id: &DocumentId, kind: KindOf) -> Result<bool, Failure> {
         let document = self.headers(id)?;
         Ok(kind_of(&document) == Some(kind) && row_head(&document).is_some())
     }
 
     /// Every document, of a kind this worklog knows or not.
-    pub(super) fn every_document(&self) -> Result<Vec<Rc<Document>>, Failure> {
+    pub(crate) fn every_document(&self) -> Result<Vec<Rc<Document>>, Failure> {
         let mut documents = self.everything()?;
         for unknown in self.unknown()? {
             documents.extend(unknown.documents);
@@ -441,7 +441,7 @@ impl<'a> Lookup<'a> {
         Ok(documents)
     }
 
-    pub(super) fn everything(&self) -> Result<Vec<Rc<Document>>, Failure> {
+    pub(crate) fn everything(&self) -> Result<Vec<Rc<Document>>, Failure> {
         let mut documents = Vec::new();
         for kind in KindOf::ALL {
             documents.extend(self.of_kind(kind)?);
@@ -449,13 +449,13 @@ impl<'a> Lookup<'a> {
         Ok(documents)
     }
 
-    pub(super) fn forks(&self) -> Result<Vec<Rc<Document>>, Failure> {
+    pub(crate) fn forks(&self) -> Result<Vec<Rc<Document>>, Failure> {
         let mut forked = self.seeded(self.store.forked()?);
         forked.retain(|document| kind_of(document).is_some());
         Ok(forked)
     }
 
-    pub(super) fn unknown(&self) -> Result<Vec<Unknown>, Failure> {
+    pub(crate) fn unknown(&self) -> Result<Vec<Unknown>, Failure> {
         let mut unknown = Vec::new();
         for kind in self.store.kinds()? {
             if KindOf::of(&kind).is_err() {
@@ -466,7 +466,7 @@ impl<'a> Lookup<'a> {
         Ok(unknown)
     }
 
-    pub(super) fn one_topic(&self, address: &str) -> Result<DocumentId, Failure> {
+    pub(crate) fn one_topic(&self, address: &str) -> Result<DocumentId, Failure> {
         let id = self.one(address)?;
         if self.is_kind(&id, KindOf::Topic)? {
             Ok(id)
@@ -475,7 +475,7 @@ impl<'a> Lookup<'a> {
         }
     }
 
-    pub(super) fn address(&self, id: &DocumentId) -> Result<Option<String>, Failure> {
+    pub(crate) fn address(&self, id: &DocumentId) -> Result<Option<String>, Failure> {
         let document = self.headers(id)?;
         let Some((_, record)) = row_head(&document) else {
             return Ok(None);
@@ -483,7 +483,7 @@ impl<'a> Lookup<'a> {
         self.address_of(&record.content)
     }
 
-    pub(super) fn address_of(&self, content: &Content) -> Result<Option<String>, Failure> {
+    pub(crate) fn address_of(&self, content: &Content) -> Result<Option<String>, Failure> {
         Ok(displayed(content, self.topic_name_for(content)?.as_ref()))
     }
 
@@ -495,7 +495,7 @@ impl<'a> Lookup<'a> {
     }
 
     // A former address differs from the current one in the name alone.
-    pub(super) fn former_addresses(&self, id: &DocumentId) -> Result<Vec<String>, Failure> {
+    pub(crate) fn former_addresses(&self, id: &DocumentId) -> Result<Vec<String>, Failure> {
         let document = self.headers(id)?;
         let Some((_, record)) = row_head(&document) else {
             return Ok(Vec::new());
@@ -509,11 +509,11 @@ impl<'a> Lookup<'a> {
         Ok(former.iter().map(|old| format!("{stem}{old}")).collect())
     }
 
-    pub(super) fn label(&self, id: &DocumentId) -> Result<String, Failure> {
+    pub(crate) fn label(&self, id: &DocumentId) -> Result<String, Failure> {
         Ok(self.reference(id)?.label)
     }
 
-    pub(super) fn reference(&self, id: &DocumentId) -> Result<Reference, Failure> {
+    pub(crate) fn reference(&self, id: &DocumentId) -> Result<Reference, Failure> {
         let document = self.headers(id)?;
         Ok(match row_head(&document) {
             Some((_, record)) => {
@@ -525,7 +525,7 @@ impl<'a> Lookup<'a> {
     }
 
     // A document that is held and is no topic is referred to as one not held is.
-    pub(super) fn topic_reference(&self, id: &DocumentId) -> Result<Reference, Failure> {
+    pub(crate) fn topic_reference(&self, id: &DocumentId) -> Result<Reference, Failure> {
         let document = self.headers(id)?;
         let topic = row_head(&document).and_then(|(_, record)| {
             let ended = ended_for(&record);
@@ -538,7 +538,7 @@ impl<'a> Lookup<'a> {
         Ok(Reference::to(id, label_or_short(name, id), ended.flatten()))
     }
 
-    pub(super) fn label_of(&self, content: &Content, id: &DocumentId) -> Result<String, Failure> {
+    pub(crate) fn label_of(&self, content: &Content, id: &DocumentId) -> Result<String, Failure> {
         let topic_name = match labeling_topic(content) {
             Some(topic) => self.topic_name(topic)?,
             None => None,
@@ -546,7 +546,7 @@ impl<'a> Lookup<'a> {
         Ok(label_of(content, topic_name.as_ref(), id))
     }
 
-    pub(super) fn holders<V: AsRef<str>>(
+    pub(crate) fn holders<V: AsRef<str>>(
         &self,
         kind: KindOf,
         key: &str,
@@ -585,7 +585,7 @@ impl<'a> Lookup<'a> {
         Ok(answer)
     }
 
-    pub(super) fn topic_name(&self, topic: &DocumentId) -> Result<Option<Name>, Failure> {
+    pub(crate) fn topic_name(&self, topic: &DocumentId) -> Result<Option<Name>, Failure> {
         let document = self.headers(topic)?;
         Ok(
             row_head(&document).and_then(|(_, record)| match record.content {
@@ -644,7 +644,7 @@ impl<'a> Lookup<'a> {
     }
 }
 
-pub(super) fn only(found: Found, address: &str) -> Result<DocumentId, Failure> {
+pub(crate) fn only(found: Found, address: &str) -> Result<DocumentId, Failure> {
     match found {
         Found::One(id) => Ok(id),
         Found::None => Err(names_no_document(address)),

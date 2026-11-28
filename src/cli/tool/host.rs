@@ -4,15 +4,15 @@ use std::path::Path;
 use serde::Serialize;
 
 use super::agents::{self, Done, Placing};
-use super::args::{HostCommand, InitArgs};
-use super::render::{Output, Render, Stopped};
-use super::{Environment, NAME, prompt};
+use crate::cli::args::{HostCommand, InitArgs};
+use crate::cli::render::{Output, Render, Stopped};
+use crate::cli::{Environment, NAME, prompt};
 use worklog_app::setup::{self, Bound, Joining};
 use worklog_app::{Deps, Failure};
 use worklog_domain::id::DocumentId;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub(super) struct Initialized {
+pub(in crate::cli) struct Initialized {
     pub document: DocumentId,
     pub label: String,
     pub created: bool,
@@ -20,7 +20,7 @@ pub(super) struct Initialized {
 }
 
 impl Initialized {
-    pub(super) fn new(bound: Bound, written: Vec<String>) -> Initialized {
+    pub(in crate::cli) fn new(bound: Bound, written: Vec<String>) -> Initialized {
         let Bound {
             document,
             label,
@@ -42,7 +42,7 @@ impl Render for Initialized {
     }
 }
 
-pub(super) fn run(
+pub(in crate::cli) fn run(
     command: &HostCommand,
     json: bool,
     environment: &Environment,
@@ -93,7 +93,7 @@ fn bound_over(
 }
 
 // Everything that can refuse an agent's install is settled before the host is bound.
-pub(super) fn initialized(
+pub(in crate::cli) fn initialized(
     placing: Option<Placing>,
     json: bool,
     bind: impl FnOnce() -> Result<Bound, Failure>,
