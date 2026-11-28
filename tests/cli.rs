@@ -22,9 +22,10 @@ const CLOSING: &str = "Durable facts and ideas, by name where they fit and count
 const NOT_SET_UP: &str = "worklog: this machine is not set up; run `worklog init`\n";
 const RELEASES: &str = "WORKLOG_RELEASES";
 const OVERRIDE: &str = "WORKLOG_HOME";
-const SESSIONS: [(&str, &str); 2] = [
+const SESSIONS: [(&str, &str); 3] = [
     ("Claude Code", "CLAUDE_CODE_SESSION_ID"),
     ("Codex", "CODEX_THREAD_ID"),
+    ("Antigravity", "ANTIGRAVITY_CONVERSATION_ID"),
 ];
 
 struct Ran {
@@ -2912,7 +2913,11 @@ impl Host {
 
     fn session_hook(&self, home: &str) -> String {
         let hooks = self.hooks_json(home);
-        let command = &hooks["hooks"]["SessionStart"][0]["hooks"][0]["command"];
+        let command = if home == ".gemini/config" {
+            &hooks["worklog"]["SessionStart"][0]["command"]
+        } else {
+            &hooks["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+        };
         command.as_str().expect("a command").to_owned()
     }
 
@@ -2935,7 +2940,11 @@ impl Host {
 }
 
 fn hook_command(home: &str) -> String {
-    let word = if home == ".codex" { "codex" } else { "claude" };
+    let word = match home {
+        ".codex" => "codex",
+        ".gemini/config" => "antigravity",
+        _ => "claude",
+    };
     format!(
         "\"{}\" context --hook {word} 2>/dev/null || true",
         binary().display()
@@ -2987,11 +2996,12 @@ fn snapshot_without_cache(host: &Host) -> Snapshot {
 
 #[test]
 fn init_with_agents_installs_for_every_agent_present_and_prints_the_paths() {
-    let host = Host::new().on_path().with_agents(&[".claude", ".codex"]);
+    let all = [".claude", ".codex", ".gemini/config"];
+    let host = Host::new().on_path().with_agents(&all);
     let printed = host.ok(&init_line(&["--agents"]));
-    let paths = host.placed(&[".claude", ".codex"]);
+    let paths = host.placed(&all);
     assert_eq!(printed, format!("desk created\n{}", lines(&paths)));
-    for home in [".claude", ".codex"] {
+    for home in all {
         host.assert_placed(home);
     }
 }
@@ -3038,7 +3048,7 @@ fn init_with_agents_and_no_agent_home_is_refused_before_anything_is_written() {
     assert_refused(
         &ran,
         1,
-        "worklog: no Claude Code or Codex home on this machine\n",
+        "worklog: no Claude Code, Codex or Antigravity home on this machine\n",
     );
     assert_eq!(snapshot(&host), before);
     assert!(!host.root.join("next").exists());
@@ -3138,7 +3148,7 @@ fn agents_install_with_no_agent_home_is_refused() {
     assert_refused(
         &ran,
         1,
-        "worklog: no Claude Code or Codex home on this machine\n",
+        "worklog: no Claude Code, Codex or Antigravity home on this machine\n",
     );
     assert!(!host.home().join(".claude").exists());
 }
@@ -4350,7 +4360,11 @@ impl Host {
 fn a_run_inside_an_agent_s_session_is_logged_with_its_id_and_the_first_agent_s_when_nested() {
     let host = Host::stocked();
     let home = host.home();
-    for (variable, id) in [(SESSIONS[0].1, "s-0"), (SESSIONS[1].1, "s-1")] {
+    for (variable, id) in [
+        (SESSIONS[0].1, "s-0"),
+        (SESSIONS[1].1, "s-1"),
+        (SESSIONS[2].1, "s-2"),
+    ] {
         let mut program = host.found();
         program.env(variable, id);
         assert_eq!(run_as(program, &home, &["facts"]).code, Some(0));
@@ -4364,6 +4378,7 @@ fn a_run_inside_an_agent_s_session_is_logged_with_its_id_and_the_first_agent_s_w
     let expected = [
         within(SESSIONS[0].0, "s-0"),
         within(SESSIONS[1].0, "s-1"),
+        within(SESSIONS[2].0, "s-2"),
         within(SESSIONS[0].0, "s-nested"),
         (Value::Null, Value::Null),
     ];
@@ -4403,6 +4418,55 @@ fn a_context_an_agent_s_hook_runs_is_logged_in_the_session_its_input_holds() {
         within(SESSIONS[0].0, "s-outer"),
     ];
     assert_eq!(host.sessions(), expected);
+}
+
+#[test]
+fn an_antigravity_session_hook_uses_the_workspace_from_its_input_and_wraps_stdout() {
+    let host = Host::stocked();
+    let project = host.home().join("projects/lantern");
+    let config_dir = host.home().join(".gemini/config");
+    fs::create_dir_all(&project).unwrap();
+    fs::create_dir_all(&config_dir).unwrap();
+    host.ok(&["claim", "lantern", project.to_str().unwrap()]);
+
+    let plain = host.ok(&["context", project.to_str().unwrap()]);
+    assert!(plain.contains("lantern"), "{plain}");
+
+    let given = serde_json::json!({
+        "conversationId": "c-9",
+        "cwd": project.to_str().unwrap(),
+        "workspacePaths": [project.to_str().unwrap()]
+    })
+    .to_string();
+    let ran = fed(
+        host.found(),
+        &config_dir,
+        &["context", "--hook", "antigravity"],
+        &given,
+    );
+    assert_eq!((ran.stderr.as_str(), ran.code), ("", Some(0)));
+    let payload: Value = serde_json::from_str(&ran.stdout).unwrap();
+    assert_eq!(
+        payload,
+        serde_json::json!({
+            "injectSteps": [{
+                "systemMessage": {
+                    "systemMessage": plain
+                }
+            }]
+        })
+    );
+    assert_eq!(host.sessions(), [within("Antigravity", "c-9")]);
+
+    let unbound = Host::new().on_path();
+    let ran = fed(
+        unbound.found(),
+        &unbound.home(),
+        &["context", "--hook", "antigravity"],
+        &given,
+    );
+    assert_eq!((ran.stdout.as_str(), ran.code), ("{}\n", Some(0)));
+    assert_eq!(ran.stderr, NOT_SET_UP);
 }
 
 #[test]

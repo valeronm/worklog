@@ -192,12 +192,24 @@ struct Known {
     config: Option<&'static str>,
 }
 
+/// The layout of an agent's hooks file and the contract its session hook runs under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HookFormat {
+    /// `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "..."}]}]}}`,
+    /// plain text on stdout and the agent's working directory as the hook's own.
+    Grouped,
+    /// `{"<name>": {"SessionStart": [{"type": "command", "command": "..."}]}}`,
+    /// `injectSteps` JSON on stdout and the agent's working directory under `cwd` on stdin.
+    Named,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct Hook {
     /// Names the agent in its hook's command.
     word: &'static str,
     /// The key the session's id is under in what the agent gives a hook on its input.
     session: &'static str,
+    format: HookFormat,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -219,7 +231,7 @@ const CODEX_RULE: Rule = Rule {
 "#,
 };
 
-static AGENTS: [Known; 2] = [
+static AGENTS: [Known; 3] = [
     Known {
         name: "Claude Code",
         home: ".claude",
@@ -228,6 +240,7 @@ static AGENTS: [Known; 2] = [
         hook: Hook {
             word: "claude",
             session: "session_id",
+            format: HookFormat::Grouped,
         },
         rule: None,
         config: None,
@@ -240,11 +253,34 @@ static AGENTS: [Known; 2] = [
         hook: Hook {
             word: "codex",
             session: "session_id",
+            format: HookFormat::Grouped,
         },
         rule: Some(CODEX_RULE),
         config: Some("config.toml"),
     },
+    Known {
+        name: "Antigravity",
+        home: ".gemini/config",
+        hooks: "hooks.json",
+        session_variable: "ANTIGRAVITY_CONVERSATION_ID",
+        hook: Hook {
+            word: "antigravity",
+            session: "conversationId",
+            format: HookFormat::Named,
+        },
+        rule: None,
+        config: None,
+    },
 ];
+
+/// The hook contract of the agent whose hook command holds `word`, or `None` for an unknown word.
+#[must_use]
+pub fn hook_format(word: &str) -> Option<HookFormat> {
+    AGENTS
+        .iter()
+        .find(|known| known.hook.word == word)
+        .map(|known| known.hook.format)
+}
 
 /// A coding agent on this host and what this tool places in its home.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -268,6 +304,11 @@ impl Agent {
     #[must_use]
     pub fn hook_word(&self) -> &'static str {
         self.known.hook.word
+    }
+
+    #[must_use]
+    pub fn hook_format(&self) -> HookFormat {
+        self.known.hook.format
     }
 
     #[must_use]
@@ -678,6 +719,8 @@ mod tests {
         let session = |agent: &str, id: &str| (agent.to_owned(), id.to_owned());
         let under = |key: &str| (key == "session_id").then(|| "s-9".to_owned());
         assert_eq!(run_by("codex", &under), session("Codex", "s-9"));
+        let camel = |key: &str| (key == "conversationId").then(|| "c-9".to_owned());
+        assert_eq!(run_by("antigravity", &camel), session("Antigravity", "c-9"));
         for found in [None, Some(String::new())] {
             let outer = run_by("codex", &|_| found.clone());
             assert_eq!(outer, session("Claude Code", "s-1"), "{found:?}");
@@ -710,6 +753,10 @@ mod tests {
         assert_eq!(
             within(&[("CODEX_THREAD_ID", "s-2")]),
             session("Codex", "s-2")
+        );
+        assert_eq!(
+            within(&[("ANTIGRAVITY_CONVERSATION_ID", "c-3")]),
+            session("Antigravity", "c-3")
         );
         assert_eq!(
             within(&[
@@ -771,15 +818,34 @@ mod tests {
             let listed = agents(&with_home(Some(&root), next.as_deref())).unwrap();
             let seen: Vec<_> = listed
                 .iter()
-                .map(|agent| (agent.name(), agent.hooks().to_path_buf()))
+                .map(|agent| {
+                    (
+                        agent.name(),
+                        agent.hooks().to_path_buf(),
+                        agent.hook_format(),
+                    )
+                })
                 .collect();
             assert_eq!(
                 seen,
                 [
-                    ("Claude Code", root.join(".claude/settings.json")),
-                    ("Codex", root.join(".codex/hooks.json")),
+                    (
+                        "Claude Code",
+                        root.join(".claude/settings.json"),
+                        HookFormat::Grouped
+                    ),
+                    ("Codex", root.join(".codex/hooks.json"), HookFormat::Grouped),
+                    (
+                        "Antigravity",
+                        root.join(".gemini/config/hooks.json"),
+                        HookFormat::Named
+                    ),
                 ]
             );
+            assert_eq!(hook_format("claude"), Some(HookFormat::Grouped));
+            assert_eq!(hook_format("codex"), Some(HookFormat::Grouped));
+            assert_eq!(hook_format("antigravity"), Some(HookFormat::Named));
+            assert_eq!(hook_format("lantern"), None);
         }
     }
 

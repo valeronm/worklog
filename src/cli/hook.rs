@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use super::NAME;
 use worklog_app::Failure;
-use worklog_wiring::Agent;
+use worklog_wiring::{Agent, HookFormat};
 
 // A shell still interprets these inside double quotes.
 const UNQUOTABLE: [char; 4] = ['"', '$', '\\', '`'];
@@ -69,9 +69,41 @@ pub(super) fn text_under(input: &str, key: &str) -> Option<String> {
     given[key].as_str().map(str::to_owned)
 }
 
+/// The agent's working directory from a hook's JSON input: `cwd`, or the first entry of
+/// `workspacePaths` when `cwd` is absent or empty.
+pub(super) fn working_directory(input: &str) -> Option<String> {
+    let given: Value = serde_json::from_str(input).ok()?;
+    [&given["cwd"], &given["workspacePaths"][0]]
+        .into_iter()
+        .find_map(|value| value.as_str().filter(|text| !text.is_empty()))
+        .map(str::to_owned)
+}
+
+/// Wraps `text` in the JSON payload a named `SessionStart` hook prints on stdout, or `{}` when
+/// `text` is empty.
+pub(super) fn inject_system_message(text: &str) -> String {
+    if text.is_empty() {
+        return "{}\n".to_owned();
+    }
+    let payload = json!({
+        "injectSteps": [{
+            "systemMessage": {
+                "systemMessage": text
+            }
+        }]
+    });
+    let mut rendered = serde_json::to_string(&payload).expect("a JSON object");
+    rendered.push('\n');
+    rendered
+}
+
+fn handler(command: &str) -> Value {
+    json!({ "type": "command", "command": command })
+}
+
 fn entry(command: &str) -> Value {
     json!({
-        "hooks": [{ "type": "command", "command": command }]
+        "hooks": [handler(command)]
     })
 }
 
@@ -193,6 +225,93 @@ fn pruned(mut root: Value) -> Value {
     root
 }
 
+fn named_object(root: &mut Value) -> Result<&mut Map<String, Value>, String> {
+    let object = root
+        .as_object_mut()
+        .ok_or("the top level is not an object")?;
+    for (name, spec) in object.iter() {
+        let Some(spec) = spec.as_object() else {
+            return Err(format!("`{name}` is not an object"));
+        };
+        if let Some(session_start) = spec.get("SessionStart")
+            && !session_start.is_array()
+        {
+            return Err(format!("`{name}.SessionStart` is not an array"));
+        }
+    }
+    Ok(object)
+}
+
+fn has_named(object: &Map<String, Value>) -> bool {
+    object.values().any(|spec| {
+        spec.get("SessionStart")
+            .and_then(Value::as_array)
+            .is_some_and(|handlers| handlers.iter().any(runs_context_hook))
+    })
+}
+
+fn merge_named(object: &mut Map<String, Value>, command: &str) -> bool {
+    if has_named(object) {
+        return false;
+    }
+    let spec = object
+        .entry(NAME)
+        .or_insert_with(|| Value::Object(Map::new()))
+        .as_object_mut()
+        .expect("validated as an object");
+    let handlers = spec
+        .entry("SessionStart")
+        .or_insert_with(|| Value::Array(Vec::new()))
+        .as_array_mut()
+        .expect("validated as an array");
+    handlers.push(handler(command));
+    true
+}
+
+fn retain_named(object: &mut Map<String, Value>, mut keep: impl FnMut(&mut Value) -> bool) -> bool {
+    let mut changed = false;
+    object.retain(|_, spec| {
+        let spec = spec.as_object_mut().expect("validated as an object");
+        let Some(handlers) = spec.get_mut("SessionStart").and_then(Value::as_array_mut) else {
+            return true;
+        };
+        let before = handlers.len();
+        handlers.retain_mut(&mut keep);
+        if handlers.len() == before {
+            return true;
+        }
+        changed = true;
+        if handlers.is_empty() {
+            spec.remove("SessionStart");
+        }
+        !spec.is_empty()
+    });
+    changed
+}
+
+fn remove_named(object: &mut Map<String, Value>) -> bool {
+    retain_named(object, |h| !runs_context_hook(h))
+}
+
+fn replace_named(object: &mut Map<String, Value>, command: &str) -> bool {
+    let mut found = false;
+    let mut updated = false;
+    let pruned = retain_named(object, |h| {
+        if !runs_context_hook(h) {
+            return true;
+        }
+        if std::mem::replace(&mut found, true) {
+            return false;
+        }
+        if h["command"] != command {
+            h["command"] = Value::from(command);
+            updated = true;
+        }
+        true
+    });
+    pruned || updated
+}
+
 fn edited(
     file: &Path,
     mut root: Value,
@@ -200,6 +319,15 @@ fn edited(
 ) -> Result<Option<Value>, Failure> {
     let entries = entries(&mut root).map_err(|reason| Failure::at(file.display(), reason))?;
     Ok(change(entries)?.then(|| pruned(root)))
+}
+
+fn edited_named(
+    file: &Path,
+    mut root: Value,
+    change: impl FnOnce(&mut Map<String, Value>) -> Result<bool, Failure>,
+) -> Result<Option<Value>, Failure> {
+    let object = named_object(&mut root).map_err(|reason| Failure::at(file.display(), reason))?;
+    Ok(change(object)?.then_some(root))
 }
 
 // A hooks file is a person's, not a result of a command.
@@ -211,26 +339,32 @@ fn text_of(root: &Value) -> String {
 
 fn planned(
     agent: &Agent,
-    change: impl FnOnce(&mut Vec<Value>) -> Result<bool, Failure>,
+    edit: impl FnOnce(&Path, Value) -> Result<Option<Value>, Failure>,
 ) -> Result<Option<String>, Failure> {
     let file = agent.hooks();
     let text = agent.read_hooks()?.unwrap_or_else(|| "{}".to_owned());
     let root = serde_json::from_str(&text)
         .map_err(|e| Failure::at(file.display(), format!("not readable as JSON, {e}")))?;
-    Ok(edited(file, root, change)?.as_ref().map(text_of))
+    Ok(edit(file, root)?.as_ref().map(text_of))
 }
 
 /// Reads the agent's hooks file and writes nothing: its text with the hook for `binary` added,
 /// or `None` where a hook is there, and a refusal where it is not the shape of a hooks file.
 pub(super) fn installed(agent: &Agent, binary: &Path) -> Result<Option<String>, Failure> {
     let command = agent_command(binary, agent)?;
-    planned(agent, |entries| Ok(merge(entries, entry(&command))))
+    planned(agent, |file, root| match agent.hook_format() {
+        HookFormat::Grouped => edited(file, root, |entries| Ok(merge(entries, entry(&command)))),
+        HookFormat::Named => edited_named(file, root, |object| Ok(merge_named(object, &command))),
+    })
 }
 
 /// Reads the agent's hooks file and writes nothing: its text with the hook taken out, or `None`
 /// where there is none.
 pub(super) fn uninstalled(agent: &Agent) -> Result<Option<String>, Failure> {
-    planned(agent, |entries| Ok(remove(entries)))
+    planned(agent, |file, root| match agent.hook_format() {
+        HookFormat::Grouped => edited(file, root, |entries| Ok(remove(entries))),
+        HookFormat::Named => edited_named(file, root, |object| Ok(remove_named(object))),
+    })
 }
 
 /// Reads the agent's hooks file and writes nothing: whether it holds a hook, and its text with
@@ -241,12 +375,21 @@ pub(super) fn refreshed<'p>(
     binary: impl FnOnce() -> Result<&'p Path, Failure>,
 ) -> Result<(bool, Option<String>), Failure> {
     let mut held = false;
-    let text = planned(agent, |entries| {
-        held = entries.iter().any(any_runs_context);
-        if !held {
-            return Ok(false);
-        }
-        Ok(replace(entries, &agent_command(binary()?, agent)?))
+    let text = planned(agent, |file, root| match agent.hook_format() {
+        HookFormat::Grouped => edited(file, root, |entries| {
+            held = entries.iter().any(any_runs_context);
+            if !held {
+                return Ok(false);
+            }
+            Ok(replace(entries, &agent_command(binary()?, agent)?))
+        }),
+        HookFormat::Named => edited_named(file, root, |object| {
+            held = has_named(object);
+            if !held {
+                return Ok(false);
+            }
+            Ok(replace_named(object, &agent_command(binary()?, agent)?))
+        }),
     })?;
     Ok((held, text))
 }
@@ -270,6 +413,49 @@ mod tests {
         for input in ["", "not json", "[]"] {
             assert_eq!(text_under(input, "session_id"), None, "{input}");
         }
+    }
+
+    #[test]
+    fn a_hook_s_working_directory_comes_from_cwd_or_the_first_workspace_path() {
+        assert_eq!(
+            working_directory(r#"{"cwd": "/home/desk/lantern", "workspacePaths": ["/other"]}"#),
+            Some("/home/desk/lantern".to_owned())
+        );
+        assert_eq!(
+            working_directory(r#"{"cwd": "", "workspacePaths": ["/home/desk/atlas"]}"#),
+            Some("/home/desk/atlas".to_owned())
+        );
+        assert_eq!(
+            working_directory(r#"{"workspacePaths": ["/home/desk/atlas", "/other"]}"#),
+            Some("/home/desk/atlas".to_owned())
+        );
+        for input in [
+            "",
+            "not json",
+            "{}",
+            r#"{"cwd": "", "workspacePaths": []}"#,
+            r#"{"workspacePaths": [""]}"#,
+        ] {
+            assert_eq!(working_directory(input), None, "{input}");
+        }
+    }
+
+    #[test]
+    fn a_named_hook_wraps_its_output_as_an_injected_system_message() {
+        assert_eq!(inject_system_message(""), "{}\n");
+        let wrapped = inject_system_message("lantern\natlas\n");
+        assert!(wrapped.ends_with('\n'));
+        let parsed: Value = serde_json::from_str(&wrapped).unwrap();
+        assert_eq!(
+            parsed,
+            json!({
+                "injectSteps": [{
+                    "systemMessage": {
+                        "systemMessage": "lantern\natlas\n"
+                    }
+                }]
+            })
+        );
     }
 
     fn probe() -> Value {
@@ -717,6 +903,137 @@ mod tests {
             let root: Value =
                 serde_json::from_str(&fs::read_to_string(agent.hooks()).unwrap()).unwrap();
             assert_eq!(root, json!({"zeta": 1, "hooks": {"Stop": []}, "alpha": 2}));
+        }
+
+        fn antigravity(home: &Path) -> Agent {
+            fs::create_dir_all(home.join(".gemini/config")).unwrap();
+            let home = home.as_os_str().to_owned();
+            let variable = move |name: &str| (name == "HOME").then(|| home.clone());
+            agents(&variable).unwrap().remove(2)
+        }
+
+        #[test]
+        fn a_named_hooks_file_is_installed_refreshed_and_uninstalled_preserving_the_rest() {
+            let kept = tempfile::tempdir().unwrap();
+            let agent = antigravity(kept.path());
+            let bin = binary(kept.path());
+            assert!(!refresh(&agent, &bin));
+            assert!(!uninstall(&agent));
+            assert!(!agent.hooks().exists());
+
+            assert!(install(&agent, &bin));
+            let text = fs::read_to_string(agent.hooks()).unwrap();
+            assert_eq!(
+                text,
+                concat!(
+                    "{\n  \"worklog\": {\n    \"SessionStart\": [\n      {\n",
+                    "        \"type\": \"command\",\n",
+                    "        \"command\": \"\\\"$HOME/.local/bin/worklog\\\" context --hook antigravity 2>/dev/null || true\"\n",
+                    "      }\n    ]\n  }\n}\n"
+                )
+            );
+            assert!(!install(&agent, &bin));
+            assert!(!refresh(&agent, &bin));
+
+            assert!(uninstall(&agent));
+            assert_eq!(fs::read_to_string(agent.hooks()).unwrap(), "{}\n");
+            assert!(!uninstall(&agent));
+        }
+
+        #[test]
+        fn a_named_hooks_file_keeps_other_hooks_deduplicates_on_refresh_and_prunes_empty_entries() {
+            let kept = tempfile::tempdir().unwrap();
+            let agent = antigravity(kept.path());
+            let bin = binary(kept.path());
+            let expected =
+                "\"$HOME/.local/bin/worklog\" context --hook antigravity 2>/dev/null || true";
+            let before = json!({
+                "lint": {
+                    "PreToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "date"}]}]
+                },
+                "custom": {
+                    "enabled": true,
+                    "SessionStart": [
+                        {"type": "command", "command": "date"},
+                        {"type": "command", "command": "/old/worklog context", "timeout": 5},
+                        {"type": "command", "command": "worklog context"}
+                    ]
+                },
+                "worklog": {
+                    "SessionStart": [
+                        {"type": "command", "command": "/other/worklog context"}
+                    ]
+                }
+            });
+            fs::write(agent.hooks(), before.to_string()).unwrap();
+
+            assert!(!install(&agent, &bin));
+            assert!(refresh(&agent, &bin));
+            let after: Value =
+                serde_json::from_str(&fs::read_to_string(agent.hooks()).unwrap()).unwrap();
+            assert_eq!(
+                after,
+                json!({
+                    "lint": {
+                        "PreToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "date"}]}]
+                    },
+                    "custom": {
+                        "enabled": true,
+                        "SessionStart": [
+                            {"type": "command", "command": "date"},
+                            {"type": "command", "command": expected, "timeout": 5}
+                        ]
+                    }
+                })
+            );
+            assert!(!refresh(&agent, &bin));
+
+            assert!(uninstall(&agent));
+            let after: Value =
+                serde_json::from_str(&fs::read_to_string(agent.hooks()).unwrap()).unwrap();
+            assert_eq!(
+                after,
+                json!({
+                    "lint": {
+                        "PreToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "date"}]}]
+                    },
+                    "custom": {
+                        "enabled": true,
+                        "SessionStart": [
+                            {"type": "command", "command": "date"}
+                        ]
+                    }
+                })
+            );
+        }
+
+        #[test]
+        fn a_named_hooks_file_of_another_shape_is_refused_with_its_path_and_left_as_it_was() {
+            for text in [
+                "{ not json",
+                "[]\n",
+                "{\"lint\": 1}",
+                "{\"lint\": {\"SessionStart\": {}}}",
+            ] {
+                let kept = tempfile::tempdir().unwrap();
+                let agent = antigravity(kept.path());
+                fs::write(agent.hooks(), text).unwrap();
+                let bin = binary(kept.path());
+                for result in [
+                    installed(&agent, &bin),
+                    refreshed(&agent, || Ok(&bin)).map(|(_, text)| text),
+                    uninstalled(&agent),
+                ] {
+                    let Err(Failure::Refused(why)) = result else {
+                        panic!("{text:?} must be refused");
+                    };
+                    assert!(
+                        why.starts_with(&agent.hooks().display().to_string()),
+                        "{why}"
+                    );
+                }
+                assert_eq!(fs::read_to_string(agent.hooks()).unwrap(), text);
+            }
         }
     }
 }

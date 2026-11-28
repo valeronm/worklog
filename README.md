@@ -11,7 +11,7 @@ isn't there when you open Codex, or when you open the same project on
 your laptop. So you explain the same constraints again, or dig through
 old chats to find why something was decided.
 
-worklog works with Claude Code and Codex, on Linux and macOS. Your records
+worklog works with Claude Code, Codex and Antigravity, on Linux and macOS. Your records
 are files in a folder, your store, which you can sync between machines
 with any file sync tool, such as Syncthing, Dropbox, Google Drive or
 OneDrive. worklog needs no hosted service and no account of its own.
@@ -158,6 +158,8 @@ agent's hooks file beside your other hooks:
   `~/.claude/settings.json`
 - Codex: the skill in `~/.codex/skills/worklog/` and the hook in
   `~/.codex/hooks.json`
+- Antigravity: the skill in `~/.gemini/config/skills/worklog/` and the hook in
+  `~/.gemini/config/hooks.json`
 
 Codex runs commands in a sandbox that keeps the store read-only. Setup
 also gives Codex a rule, `~/.codex/rules/worklog.rules`, that lets
@@ -165,6 +167,11 @@ also gives Codex a rule, `~/.codex/rules/worklog.rules`, that lets
 worklog's drafts folder, where your agent writes a record before saving
 it, to `sandbox_workspace_write.writable_roots` in `~/.codex/config.toml`,
 so Codex's edit tool can write there.
+
+Antigravity's terminal sandbox also hides the store and drafts folder from
+sandboxed commands. Setup leaves Antigravity's per-surface settings files
+alone; allow `worklog` and the drafts folder through `/permissions` or your
+surface's `settings.json` if you want them to run without prompting.
 
 The skill and the hook ship inside the binary. `worklog refresh` brings
 the ones you have up to date with the binary you're running; run it after

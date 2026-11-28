@@ -33,6 +33,7 @@ use worklog_app::setup::Refusal;
 use worklog_domain::ports::{Binary, Releases, StoreError};
 use worklog_domain::release::{self, Built};
 use worklog_schema::Directory;
+use worklog_wiring::HookFormat;
 
 const NAME: &str = "worklog";
 
@@ -42,6 +43,7 @@ const HOOK_INPUT: u64 = 64 * 1024;
 // An agent that never closes a hook's input must not keep its session from opening.
 const HOOK_WAIT: Duration = Duration::from_secs(1);
 
+#[derive(Clone)]
 struct Environment<'a> {
     cwd: Option<PathBuf>,
     binary: Option<PathBuf>,
@@ -188,20 +190,21 @@ fn said(failure: &Failure) -> String {
     format!("{failure}; {next}")
 }
 
-fn adapters_for(
-    command: &Command,
-    environment: &Environment,
-) -> Result<worklog_wiring::Adapters, Failure> {
-    let adapters = wired(environment)?;
-    Ok(match command {
-        Command::Read(ReadCommand::Context {
-            hook: Some(word), ..
-        }) => {
-            let given = |key: &str| hook::text_under(&(environment.hook_input)()?, key);
-            adapters.run_by_hook(word, &given)
-        }
-        _ => adapters,
-    })
+fn hook_of(command: &Command) -> Option<(&str, HookFormat)> {
+    let Command::Read(ReadCommand::Context {
+        hook: Some(word), ..
+    }) = command
+    else {
+        return None;
+    };
+    Some((word.as_str(), worklog_wiring::hook_format(word)?))
+}
+
+fn wrap_named_hook(mut output: Output, named_hook: bool, json: bool) -> Output {
+    if named_hook && !json {
+        output.text = hook::inject_system_message(&output.text);
+    }
+    output
 }
 
 // A log that stalls must not hold back the run's output.
@@ -213,17 +216,44 @@ fn ran(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let adapters = match adapters_for(command, environment) {
+    let hook = hook_of(command);
+    let named_hook = hook.is_some_and(|(_, format)| format == HookFormat::Named);
+    let adapters = match wired(environment) {
         Ok(adapters) => adapters,
         // A session opens with `context` unasked, on a host set up or not.
         Err(Failure::NotSetUp) if matches!(command, Command::Read(ReadCommand::Context { .. })) => {
-            let note = Output::note(said(&Failure::NotSetUp), json);
+            let note = wrap_named_hook(
+                Output::note(said(&Failure::NotSetUp), json),
+                named_hook,
+                json,
+            );
             return finished(Ok(note), out, err);
         }
         Err(failure) => return finished(Err(failure), out, err),
     };
+    let input = hook.and_then(|_| (environment.hook_input)());
+    let adapters = match hook {
+        Some((word, _)) => {
+            let given = |key: &str| {
+                input
+                    .as_deref()
+                    .and_then(|text| hook::text_under(text, key))
+            };
+            adapters.run_by_hook(word, &given)
+        }
+        None => adapters,
+    };
+    let hook_env = named_hook
+        .then(|| input.as_deref().and_then(hook::working_directory))
+        .flatten()
+        .map(|cwd| Environment {
+            cwd: Some(PathBuf::from(cwd)),
+            ..environment.clone()
+        });
+    let environment = hook_env.as_ref().unwrap_or(environment);
     let deps = adapters.deps();
-    let answer = run::run(&deps, environment, json, command);
+    let answer = run::run(&deps, environment, json, command)
+        .map(|output| wrap_named_hook(output, named_hook, json));
     let outcome = log::outcome(&answer);
     let code = ended(answer, out, err);
     log::ran(words, environment, &deps, outcome);

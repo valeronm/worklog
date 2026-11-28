@@ -134,11 +134,13 @@ restated there is a copy those tests cannot hold to the code.
 
 The session hook is merged into the agent's hooks file, because that file
 is the user's and holds other hooks. What the tool owns in it is any
-`SessionStart` group holding a hook whose command runs a file named
-`worklog` with `context` as its next word, whoever wrote it. An install
-adds none where one is, a refresh leaves one such group with one such hook
-running this binary, and an uninstall removes every such group; a change
-to the recognition must keep all three. A binary under another file name is
+`SessionStart` hook whose command runs a file named `worklog` with
+`context` as its next word, whoever wrote it — inside a `SessionStart`
+group for Claude Code and Codex, or directly in a named hook's
+`SessionStart` array for Antigravity. An install adds none where one is, a
+refresh leaves one such hook running this binary, and an uninstall removes
+every such hook and any container its removal leaves empty; a change to
+the recognition must keep all three. A binary under another file name is
 refused a hook, since it would not find it again. The file is kept as
 data, so key order survives a write and formatting does not.
 
