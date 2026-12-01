@@ -146,6 +146,8 @@ pub const ENDED: &str = "ended = \"retired\"\nended_on = 2026-10-09\nnote = \"n\
 pub const ENDED_FACT: &str = "ended = \"false\"\nended_on = 2026-10-09\nnote = \"n\"\n";
 pub const REMOVED: &str = "ended = \"removed\"\nended_on = 2026-10-09\nnote = \"n\"\n";
 pub const DONE: &str = "ended = \"done\"\nended_on = 2026-10-09\nnote = \"n\"\n";
+pub const ACCEPTED: &str = "ended = \"accepted\"\nended_on = 2026-10-09\n";
+pub const REJECTED: &str = "ended = \"rejected\"\nended_on = 2026-10-09\nnote = \"n\"\n";
 
 #[must_use]
 pub fn topic_fields(name: &str, rest: &str) -> String {
@@ -231,6 +233,22 @@ pub fn followup(world: &World, topics: &[&DocumentId], summary: &str, rest: &str
     world.put(
         "followup",
         &format!("created = 2026-09-04\n{topics}summary = \"{summary}\"\n{rest}"),
+        "\n",
+    )
+}
+
+/// `rest` is written between `job` and `summary`, so it may hold `about`.
+pub fn proposal(world: &World, topics: &[&DocumentId], summary: &str, rest: &str) -> DocumentId {
+    let (about, ending) = match rest.split_once("ended") {
+        Some((about, ending)) => (about.to_owned(), format!("ended{ending}")),
+        None => (rest.to_owned(), String::new()),
+    };
+    world.put(
+        "proposal",
+        &format!(
+            "created = 2026-09-04\n{}job = \"hygiene\"\n{about}summary = \"{summary}\"\n{ending}",
+            list("topics", topics)
+        ),
         "\n",
     )
 }

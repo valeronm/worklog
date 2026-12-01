@@ -267,8 +267,8 @@ mod tests {
     use super::*;
     use crate::heads::row_head;
     use crate::testing::{
-        ENDED, World, fact, fact_fields, fork, head, head_id, labels, stored, to, topic, world,
-        written_at,
+        ENDED, World, fact, fact_fields, followup, fork, head, head_id, labels, proposal, stored,
+        to, topic, world, written_at,
     };
     use alloc::string::ToString;
     use alloc::vec;
@@ -491,6 +491,16 @@ mod tests {
                 followup.short()
             ]
         );
+    }
+
+    #[test]
+    fn a_proposal_is_found_by_its_summary_after_the_followups() {
+        let (world, lantern) = world();
+        followup(&world, &[&lantern], "Order a relay", "");
+        let open = proposal(&world, &[&lantern], "End the relay fact", "");
+        let hits = find(&world, "relay");
+        assert_eq!(hits.last().map(|hit| hit.row.document.clone()), Some(open));
+        assert_eq!(hits.last().map(|hit| hit.row.kind), Some(KindOf::Proposal));
     }
 
     #[test]
