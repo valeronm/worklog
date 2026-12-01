@@ -6,7 +6,7 @@ description: Record work done, durable facts, ideas, follow-ups and topics in th
 # worklog
 
 The store is a set of documents, each a chain of immutable versions, read
-and written only through `worklog`. Five kinds:
+and written only through `worklog`. Six kinds:
 
 - **topic** — a project, a device, a tool or a subject, known by its
   name: `lantern`. A machine has a topic too.
@@ -19,6 +19,8 @@ and written only through `worklog`. Five kinds:
   and filed under the topics the work touched.
 - **followup** — open work with a trigger for when it comes up again,
   filed under one or more topics. It has no name and is known by its id.
+- **proposal** — a change a dream pass found, for the user to weigh,
+  filed and known as a followup is.
 
 A command takes a document by its name as above, by a name it had before
 a rename, or by the start of its id, which every listing prints.
@@ -114,11 +116,12 @@ draft of its document is open.
 - `worklog end <target> <reason> [note]` ends a document for a
   reason its kind has: a topic `retired` or `merged`; a fact `false`,
   `moved` or `superseded`; an idea `built` or `abandoned`; an entry
-  `removed` or `merged`; a followup `done` or `dropped`. Only `done` goes
-  without a note, which says why and where the matter went. `--by
-  <document>` records what ended it: the entry that built an idea, the
-  fact that superseded another. A topic does not end while a fact, an
-  idea, a followup, a claim or another topic still names it.
+  `removed` or `merged`; a followup `done` or `dropped`; a proposal
+  `accepted` or `rejected`. Only `done` and `accepted` go without a note,
+  which says why and where the matter went. `--by <document>` records
+  what ended it: the entry that built an idea, the fact that superseded
+  another. A topic does not end while a fact, an idea, a followup, a
+  proposal, a claim or another topic still names it.
   An ended document still reads with `show`, is left out of listings
   unless `--ended` is given, and takes no change until `worklog
   reopen <target>` brings it back.
@@ -134,8 +137,9 @@ draft of its document is open.
 - `worklog rename <target> <name>` gives a topic, a fact, an idea or
   an entry a new name, written bare with no topic or date before it. The
   old name keeps working in commands and links.
-- `worklog move <from> <to> <targets…>` files facts, ideas, entries
-  and followups under the topic `<to>` where they were under `<from>`,
+- `worklog move <from> <to> <targets…>` files facts, ideas, entries,
+  followups and proposals under the topic `<to>` where they were under
+  `<from>`,
   all of them or none. A target already under `<to>` is left as it is and
   noted, so a move that a store problem stopped is run again as typed.
 
@@ -296,6 +300,48 @@ and what was given is kept as such a draft: correct its summary and save.
 A followup for work left half built is `--about` the idea it builds and
 says where the plan is kept.
 
+## A dream pass
+
+A store drifts from the work recorded in it: a fact still describes what an
+entry later changed, an idea stays open after an entry built it, a followup
+stays due after the work was done. A dream pass reads for that drift and
+writes what it finds as proposals. It runs when the user asks for one, and
+it changes no document but the proposals it makes: a pass is one reading,
+and the user weighs what it found.
+
+`worklog dream` lists the jobs, and for each the days it covers and its
+units. `worklog dream hygiene <unit>` prints one unit's packet: the entries
+of those days, what is filed on the topic, and the proposals already made
+about any of it. A job that has no proposal yet needs `--since <date>`.
+Units are independent, so each can go to a subagent.
+
+The `hygiene` job looks for a document the packet's entries left untrue,
+done or built, and for two documents stating one thing. Open what a
+judgment needs with `worklog show`; a packet holds no body.
+
+Each finding is one proposal: `worklog new proposal --topics <topic> --job
+hygiene --about <document> --summary "<the change, in one line>"
+--body-file <path>`. The body holds the change in full and the evidence
+for it, with the entry that shows it linked. A finding a proposal in the
+packet already covers is raised again only with evidence that proposal did
+not have, and it links the earlier one: a rejected proposal's note says
+why it was turned down.
+
+Read every unit of a job before the pass ends, since the next pass starts
+from the day of the job's newest proposal. The pass ends in an entry, as
+finished work does.
+
+## A proposal triage
+
+A session of its own, run when the user asks. `worklog proposals` lists
+what is waiting, and `worklog proposals <topic>` one topic's.
+
+Put each proposal to the user with its evidence in the message, and those
+about one document together. On a yes, make the change and then `worklog
+end <proposal> accepted --by <document>`, naming the document that carried
+it. On a no, `worklog end <proposal> rejected <note>` with the user's
+reason as the note. One left undecided stays open.
+
 ## Facts and topics
 
 A fact has a `summary` that is its claim alone, then a body: the fact as
@@ -413,12 +459,12 @@ already decided about it:
 
 Tell the user what was found that bears on the work, citing names.
 
-- `search`, `facts`, `ideas`, `entries`, `followups` and `topics` with no
-  topic cover the whole store, each with `--ended` for the ended ones too;
-  `search` takes `--regex` to read the term as a pattern, and `entries`
-  `-n <count>` for at most that many. `facts`, `ideas` and `followups`
-  take `-n` too, and `--newest` to come by the day each was created,
-  the newest first, each row leading with that day.
+- `search`, `facts`, `ideas`, `entries`, `followups`, `proposals` and
+  `topics` with no topic cover the whole store, each with `--ended` for the
+  ended ones too; `search` takes `--regex` to read the term as a pattern,
+  and `entries` `-n <count>` for at most that many. `facts`, `ideas`,
+  `followups` and `proposals` take `-n` too, and `--newest` to come by the
+  day each was created, the newest first, each row leading with that day.
 - A search of the whole store for a common word prints more than a tool
   returns in one piece. `search --brief` prints one line a document,
   without its matching lines, and `search -n <count>` at most that many
@@ -465,11 +511,13 @@ under another name or on a machine that has not synced.
 `worklog check` prints each problem, then each notice with `notice:`
 before it, then the counts of problems, notices and forks, and exits 1 on
 a problem. A problem is what a write would have refused: a field naming a
-document that is missing or of another kind, a topic, a fact, a followup
-or a claim naming an ended topic, a name two documents hold, a topic made
-part of itself, a file that does not read. A notice never changes the exit
-code: a link from a topic, a fact or a followup that leads nowhere or to
-an ended document, which means the linking document has gone stale; a
+document that is missing or of another kind, a topic, a fact, a
+followup, a proposal or a claim naming an ended topic, a name two
+documents hold, a topic made part of itself, a file that does not read. A
+notice never changes the exit code: a link from a topic, a fact, a
+followup or a proposal that leads nowhere or to an ended document, which
+means the linking document has gone stale; an open proposal about an
+ended document; a
 version a newer binary wrote; documents of a kind this binary does not
 know; a claim whose directory is under the home directory and not stored
 that way. An entry's links are citations and are not checked.

@@ -47,6 +47,9 @@ what a reader tolerates; what follows from it:
 - A new reason for an ending and a new `change` word are read by an older
   binary as the words they are. Documents of a new kind are kept by it,
   counted by its `check` in a notice, and not interpreted.
+- A machine on a release without the `proposal` kind keeps the proposals,
+  counts them in a `check` notice and lists none, and reads `accepted` and
+  `rejected` as the words they are.
 - A new key in the header, or a new field on a kind, is not read by an
   older binary: its `check` reports the version as a problem, and it
   refuses to change the document. Raising `FORMAT` in `domain::version`

@@ -363,7 +363,7 @@ pub enum ChangeCommand {
         /// One of the reasons the document's kind ends for
         #[arg(add = complete::reasons())]
         reason: String,
-        /// Why; only `done` goes without one
+        /// Why; only `done` and `accepted` go without one
         note: Option<String>,
         /// The document that ended it
         #[arg(long, add = complete::documents())]

@@ -29,6 +29,8 @@ tool or anything else you work on. The records are:
   way
 - **followups**: things to come back to, which can be set to come up
   again on a date or the next time you work on one of their topics
+- **proposals**: changes your agent suggests after reading your records
+  for what later work left out of date, for you to accept or reject
 
 On each machine, a project folder is connected to its topic, so a session
 in that folder starts with a list of the topic's facts and ideas and the
