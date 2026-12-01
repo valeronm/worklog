@@ -1,24 +1,22 @@
 use alloc::borrow::ToOwned;
-use alloc::boxed::Box;
-use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use serde::{Serialize, Serializer};
 use toml::Value;
 
-use crate::draft::{named, open_draft};
+use crate::draft::named;
 use crate::lookup::Lookup;
 use crate::rules::referencable;
-use crate::save::stepped;
 use crate::write::live::open;
-use crate::{Deps, DraftRef, Failure, Partly, Written, day_given, kind_named, text};
-use worklog_domain::draft::Draft;
+use crate::write::made::make;
+use crate::{Deps, Failure, Partly, Written, day_given, text};
 use worklog_domain::id::DocumentId;
 use worklog_domain::version::Fields;
 use worklog_schema::step::summary_past_limit;
 use worklog_schema::{Content, KindOf};
+
+pub use super::made::Made;
 
 pub enum TriggerArg<'a> {
     LookAgain { on: &'a str, why: &'a str },
@@ -33,21 +31,6 @@ pub struct NewFollowup<'a> {
     pub entry: Option<&'a str>,
     pub about: Option<&'a str>,
     pub trigger: Option<TriggerArg<'a>>,
-}
-
-#[derive(Debug)]
-pub enum Made {
-    Written(Written),
-    Draft(DraftRef),
-}
-
-impl Serialize for Made {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Made::Written(written) => written.serialize(serializer),
-            Made::Draft(draft) => draft.serialize(serializer),
-        }
-    }
 }
 
 const TRIGGER_KEYS: [&str; 3] = ["look_again", "why", "touching"];
@@ -132,26 +115,15 @@ pub fn new_followup(deps: &Deps, what: &NewFollowup) -> Result<Made, Partly<Made
         }
     }
     fields.insert("summary".to_owned(), text(what.summary.unwrap_or_default()));
-    let kind = kind_named(KindOf::Followup);
-    let id = deps.ids.mint().map_err(Failure::from)?;
-    let body = match what.body.map(str::trim) {
-        Some(body) if !body.is_empty() => format!("\n{body}\n"),
-        _ => "\n".to_owned(),
-    };
-    if shown {
-        let label = format!("new {kind}");
-        let draft = open_draft(deps, Draft::first(id, kind, fields, body))?;
-        let Some(past_limit) = past_limit else {
-            return Ok(Made::Draft(draft));
-        };
-        let kept = format!("{past_limit}; nothing is stored, and a draft holds what was given");
-        return Err(Partly {
-            done: Some(Box::new(Made::Draft(draft))),
-            failure: Failure::at(label, kept),
-        });
-    }
-    let admitted = stepped(deps, &lookup, &id, &kind, &fields, &body, "new")?;
-    Ok(Made::Written(admitted.store(deps)?))
+    make(
+        deps,
+        &lookup,
+        KindOf::Followup,
+        fields,
+        what.body,
+        past_limit.map(|limit| limit.to_string()),
+        shown,
+    )
 }
 
 pub fn set_trigger(deps: &Deps, address: &str, trigger: &TriggerArg) -> Result<Written, Failure> {
@@ -178,6 +150,7 @@ mod tests {
     use crate::heads::read_or_skip;
     use crate::save::save;
     use crate::testing::{World, head, refused, world_with_atlas};
+    use alloc::format;
     use worklog_domain::id::DocumentId;
     use worklog_domain::ports::{Drafts, DraftsRead};
     use worklog_schema::{Content, Trigger};

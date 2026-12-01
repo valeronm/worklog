@@ -38,7 +38,7 @@ pub use read::{
 };
 pub use rows::{Addressed, FollowupRow, Reference, Row, TriggerShown};
 pub use rules::StaleLink;
-pub use write::{amend, bulk, claim, draft, followup, fork, record, save, setup, upgrade};
+pub use write::{amend, bulk, claim, draft, followup, fork, made, record, save, setup, upgrade};
 
 /// Read access to stored documents, drafts, usage, host state, and the clock.
 ///

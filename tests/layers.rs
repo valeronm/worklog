@@ -202,10 +202,7 @@ fn a_result_s_json_is_written_by_hand_for_these_alone() {
                     .join("document.rs")
                     .display()
             ),
-            format!(
-                "{}: Made",
-                app().join("write").join("followup.rs").display()
-            ),
+            format!("{}: Made", app().join("write").join("made.rs").display()),
         ]
     );
 }
