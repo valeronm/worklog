@@ -216,7 +216,8 @@ mod tests {
                 .filter(|given| given.is_required_set());
             for argument in required {
                 line.extend(argument.get_long().map(|long| format!("--{long}")));
-                line.push("lantern".to_owned());
+                let chosen = argument.get_possible_values().first().cloned();
+                line.push(chosen.map_or("lantern".to_owned(), |value| value.get_name().to_owned()));
             }
             found.push(line);
         }

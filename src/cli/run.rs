@@ -2,7 +2,9 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use super::args::{ChangeCommand, Command, DraftCommand, ListCommand, NewWhat, ReadCommand};
+use super::args::{
+    ChangeCommand, Command, DraftCommand, JobArg, ListCommand, NewWhat, ReadCommand,
+};
 use super::json::Pinned;
 use super::render::{
     Bodies, EachBody, Found, Listed, Output, Refusals, Render, Stopped, output, output_as,
@@ -10,11 +12,12 @@ use super::render::{
 };
 use super::{Environment, exit_code, said};
 use worklog_app::followup::{NewFollowup, TriggerArg};
+use worklog_app::proposal::NewProposal;
 use worklog_app::search::Query;
 use worklog_app::show::Linkers;
 use worklog_app::{
     Deps, Failure, ReadDeps, activity, amend, bulk, check, claim, context, draft, followup, fork,
-    list, save, search, show, usage,
+    list, proposal, save, search, show, usage,
 };
 use worklog_domain::usage::Agent;
 use worklog_schema::{Category, Date, KindOf, Reason};
@@ -124,6 +127,27 @@ fn new(
                 trigger,
             };
             output_or_stopped(followup::new_followup(deps, &what), json)?
+        }
+        NewWhat::Proposal {
+            topics,
+            job,
+            about,
+            summary,
+            body,
+            body_file,
+        } => {
+            let topics: Vec<&str> = topics.iter().map(String::as_str).collect();
+            let filed = (body_file.as_deref())
+                .map(|path| environment.given_text(path))
+                .transpose()?;
+            let what = NewProposal {
+                topics: &topics,
+                job: job.job(),
+                summary: summary.as_deref(),
+                body: body.as_deref().or(filed.as_deref()),
+                about: about.as_deref(),
+            };
+            output_or_stopped(proposal::new_proposal(deps, &what), json)?
         }
     })
 }
@@ -418,6 +442,25 @@ fn listed(deps: &ReadDeps, json: bool, command: &ListCommand) -> Result<Output, 
                 json,
             )
         }
+        ListCommand::Proposals {
+            topic,
+            job,
+            ended,
+            newest,
+            n,
+        } => {
+            let job = job.map(JobArg::job);
+            let proposals = list::proposals(deps, topic.as_deref(), job, *ended)?;
+            let of = Category::Kind(KindOf::Proposal);
+            listing(
+                proposals,
+                |proposal| proposal.created,
+                *newest,
+                of,
+                *n,
+                json,
+            )
+        }
         ListCommand::Where { topic, machine } => output(
             &list::where_(deps, topic.as_deref(), machine.as_deref())?,
             json,
@@ -591,6 +634,51 @@ mod tests {
             refused(fixture.run(&["trigger", &id, "touching", "atlas"])),
             "atlas: is not one of the followup's topics"
         );
+    }
+
+    #[test]
+    fn a_new_proposal_is_listed_under_its_topic_and_job_until_it_is_ended() {
+        let fixture = Fixture::new();
+        fact(&fixture.world, &fixture.lantern, "relay", "");
+        let stored = fixture.text(&[
+            "new",
+            "proposal",
+            "--topics",
+            "lantern",
+            "--job",
+            "hygiene",
+            "--about",
+            "lantern/relay",
+            "--summary",
+            "End the relay fact",
+        ]);
+        let id = stored.split(' ').next().expect("an id").to_owned();
+        let row = format!("hygiene  {id}  End the relay fact  about lantern/relay\n");
+        assert_eq!(fixture.text(&["proposals"]), row);
+        assert_eq!(
+            fixture.text(&["proposals", "lantern", "--job", "hygiene"]),
+            row
+        );
+        assert_eq!(fixture.text(&["proposals", "atlas"]), "");
+        assert_eq!(fixture.text(&["proposals", "--job", "capture"]), "");
+
+        fixture.stored(&["end", &id, "rejected", "the relay is still fitted"], &id);
+        assert_eq!(fixture.text(&["proposals"]), "");
+        assert_eq!(
+            fixture.text(&["proposals", "--ended"]),
+            format!(
+                "hygiene  {id}  End the relay fact  about lantern/relay  ended rejected  \
+                 the relay is still fitted\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_proposal_s_job_is_one_of_the_four() {
+        let parsed = Cli::parsed([
+            NAME, "new", "proposal", "--topics", "lantern", "--job", "tidying",
+        ]);
+        assert!(parsed.is_err());
     }
 
     #[test]

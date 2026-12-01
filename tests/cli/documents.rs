@@ -196,6 +196,29 @@ fn a_followup_is_stored_at_once_triggered_done_and_dropped() {
 }
 
 #[test]
+fn a_proposal_is_stored_at_once_listed_and_ended_without_a_note() {
+    let host = Host::set_up("desk");
+    host.topic("lantern");
+    let stored = host.ok(&[
+        "new",
+        "proposal",
+        "--topics",
+        "lantern",
+        "--job",
+        "hygiene",
+        "--summary",
+        "End the relay fact",
+    ]);
+    let (id, _) = halves(&stored);
+    let listed = host.ok(&["proposals"]);
+    assert!(listed.starts_with("hygiene  "), "{listed}");
+    assert_eq!(listed.lines().count(), 1, "{listed}");
+
+    assert_stored(&host.ok(&["end", id, "accepted"]), id);
+    assert_eq!(host.ok(&["proposals"]), "");
+}
+
+#[test]
 fn a_followup_stored_at_once_takes_a_body_only_beside_a_summary() {
     let host = Host::set_up("desk");
     host.topic("lantern");

@@ -6,7 +6,7 @@
 //! is that word alone. A value that is absent is `null` under its key. An id is written in
 //! full, a version's with its algorithm, a time as RFC 3339 and a date as `YYYY-MM-DD`.
 //!
-//! `Made`, what `new followup` gives, is the one enum with no `type` key: it is the stored
+//! `Made`, what `new followup` and `new proposal` give, is the one enum with no `type` key: it is the stored
 //! version or the opened draft itself, as the command that only stores or only opens prints
 //! it.
 //!
@@ -53,15 +53,15 @@ mod tests {
     use worklog_app::search::{Hit, Log, Query};
     use worklog_app::show::{Diff, History, Shown};
     use worklog_app::testing::{
-        ENDED as RETIRED, ENDED_FACT, NOW, World, claim_fields, entry, fact, fact_fields, followup,
-        fork, head, head_id, part_of, topic, topic_fields, uses, world, world_with_atlas,
-        written_at,
+        ENDED as RETIRED, ENDED_FACT, NOW, REJECTED, World, claim_fields, entry, fact, fact_fields,
+        followup, fork, head, head_id, part_of, proposal, topic, topic_fields, uses, world,
+        world_with_atlas, written_at,
     };
     use worklog_app::upgrade::{Checked, Upgrade};
     use worklog_app::usage::MachineUsage;
     use worklog_app::{
-        DraftRef, FollowupRow, Written, amend, bulk, check, context, draft, followup as followups,
-        list, search, setup, show, upgrade, usage,
+        DraftRef, FollowupRow, ProposalRow, Written, amend, bulk, check, context, draft,
+        followup as followups, list, search, setup, show, upgrade, usage,
     };
     use worklog_domain::id::{DocumentId, VersionId};
     use worklog_domain::ports::Usage as _;
@@ -154,6 +154,8 @@ mod tests {
         an_activity_holds_its_span_and_the_days_holding_an_entry: Activity = activities,
         a_followup_row_holds_its_trigger_by_type_and_null_for_what_it_lacks: Vec<FollowupRow> =
             followup_rows,
+        a_proposal_row_holds_its_job_what_it_is_about_and_the_note_it_ended_with:
+            Vec<ProposalRow> = proposal_rows,
         a_claim_row_holds_null_for_a_claim_on_no_directory: Vec<ClaimRow> = claims,
         a_fork_row_holds_its_heads_and_null_for_a_row_no_head_reads_as: Vec<ForkRow> = forks,
         a_hit_holds_its_row_and_the_lines_that_matched: Vec<Hit> = hits,
@@ -701,6 +703,35 @@ mod tests {
                 year,
             ),
         ]
+    }
+
+    fn proposal_rows() -> Vec<(Vec<ProposalRow>, Value)> {
+        let (world, lantern) = world();
+        let relay = fact(&world, &lantern, "relay", "");
+        let open = proposal(&world, &[&lantern], "s", &format!("about = \"{relay}\"\n"));
+        let refused = proposal(&world, &[&lantern], "s", REJECTED);
+        let on = [to(&lantern, "lantern")];
+        let mut rows = vec![
+            json!({
+                "row": row(&open, "proposal", open.short(), &on),
+                "created": "2026-09-04",
+                "job": "hygiene",
+                "about": to(&relay, "lantern/relay"),
+                "note": null,
+            }),
+            json!({
+                "row": with(row(&refused, "proposal", refused.short(), &on), "ended", json!("rejected")),
+                "created": "2026-09-04",
+                "job": "hygiene",
+                "about": null,
+                "note": "n",
+            }),
+        ];
+        if refused.short() < open.short() {
+            rows.swap(0, 1);
+        }
+        let listed = list::proposals(&world.deps().read(), None, None, true).unwrap();
+        vec![(listed, Value::Array(rows))]
     }
 
     fn followup_rows() -> Vec<(Vec<FollowupRow>, Value)> {

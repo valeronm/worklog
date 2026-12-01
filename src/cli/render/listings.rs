@@ -5,7 +5,7 @@ use super::{
 };
 use worklog_app::list::{ClaimRow, EntryRow, FactRow, ForkRow, TopicRow};
 use worklog_app::usage::MachineUsage;
-use worklog_app::{FollowupRow, Row, counted};
+use worklog_app::{FollowupRow, ProposalRow, Row, counted};
 use worklog_render::trigger_state;
 use worklog_schema::Category;
 
@@ -137,6 +137,47 @@ impl Render for Vec<FollowupRow> {
             followup_line(&mut text, followup);
         }
         text
+    }
+}
+
+fn proposal_fields(proposal: &ProposalRow) -> Vec<String> {
+    let mut fields = vec![proposal.job.word().to_owned()];
+    let about = (proposal.about.as_ref()).map(|about| format!("about {}", about.label));
+    fields.extend(row_fields(&proposal.row, about.into_iter().collect()));
+    fields.extend(proposal.note.clone());
+    fields
+}
+
+pub(super) fn proposal_line(text: &mut String, proposal: &ProposalRow) {
+    line(text, &proposal_fields(proposal));
+}
+
+impl Render for Vec<ProposalRow> {
+    fn text(&self) -> String {
+        let mut text = String::new();
+        for proposal in self {
+            proposal_line(&mut text, proposal);
+        }
+        text
+    }
+}
+
+impl Render for Listed<'_, ProposalRow> {
+    fn text(&self) -> String {
+        if !self.by_created {
+            return self.rows.text();
+        }
+        let mut text = String::new();
+        for proposal in self.rows {
+            let mut fields = vec![proposal.created.to_string()];
+            fields.extend(proposal_fields(proposal));
+            line(&mut text, &fields);
+        }
+        text
+    }
+
+    fn notes(&self) -> Vec<String> {
+        self.left_out()
     }
 }
 

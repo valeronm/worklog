@@ -11,7 +11,7 @@ use clap::{
 
 use super::{NAME, complete};
 use worklog_domain::release;
-use worklog_schema::{KindOf, Reason};
+use worklog_schema::{Job, KindOf, Reason};
 use worklog_web::Server;
 
 fn reasons() -> String {
@@ -283,6 +283,52 @@ pub enum NewWhat {
         #[arg(long, add = complete::documents())]
         about: Option<String>,
     },
+    /// A change a dream pass found, for someone to weigh; stored at once with --summary
+    Proposal {
+        /// The topics it belongs to, separated by commas
+        #[arg(long, required = true, value_delimiter = ',', add = complete::topics())]
+        topics: Vec<String>,
+        /// The job of the pass that found it
+        #[arg(long, value_enum)]
+        job: JobArg,
+        /// The document it would change
+        #[arg(long, add = complete::documents())]
+        about: Option<String>,
+        /// The change, in one line; given, the proposal is stored at once
+        #[arg(long)]
+        summary: Option<String>,
+        /// The change in full and its evidence, stored as the body beside --summary
+        #[arg(long, requires = "summary")]
+        body: Option<String>,
+        /// A file holding the body, or `-` for the input
+        #[arg(
+            long,
+            value_name = "PATH",
+            value_hint = ValueHint::FilePath,
+            requires = "summary",
+            conflicts_with = "body"
+        )]
+        body_file: Option<PathBuf>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(super) enum JobArg {
+    Hygiene,
+    Capture,
+    Feedback,
+    Synthesis,
+}
+
+impl JobArg {
+    pub(super) fn job(self) -> Job {
+        match self {
+            JobArg::Hygiene => Job::Hygiene,
+            JobArg::Capture => Job::Capture,
+            JobArg::Feedback => Job::Feedback,
+            JobArg::Synthesis => Job::Synthesis,
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -539,6 +585,23 @@ pub enum ListCommand {
         #[arg(short)]
         n: Option<usize>,
     },
+    /// What a dream pass proposed and nobody has weighed yet, oldest first
+    Proposals {
+        #[arg(add = complete::topics())]
+        topic: Option<String>,
+        /// Only those one job made
+        #[arg(long, value_enum)]
+        job: Option<JobArg>,
+        /// The ended ones too
+        #[arg(long)]
+        ended: bool,
+        /// The newest first, by the day each was created
+        #[arg(long)]
+        newest: bool,
+        /// At most this many
+        #[arg(short)]
+        n: Option<usize>,
+    },
     /// Where topics are placed on this machine
     Where {
         #[arg(add = complete::topics())]
@@ -679,6 +742,18 @@ mod tests {
             assert_eq!(refused(line), ErrorKind::ArgumentConflict, "{line}");
         }
         assert!(parsed("worklog search pin --brief").is_ok());
+    }
+
+    #[test]
+    fn the_jobs_the_command_line_takes_are_the_schema_s() {
+        let taken: Vec<String> = (JobArg::value_variants().iter())
+            .map(|job| job.to_possible_value().unwrap().get_name().to_owned())
+            .collect();
+        assert_eq!(taken, Job::ALL.map(Job::word));
+        for job in JobArg::value_variants() {
+            let word = job.to_possible_value().unwrap().get_name().to_owned();
+            assert_eq!(job.job().word(), word);
+        }
     }
 
     #[test]

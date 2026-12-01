@@ -70,6 +70,7 @@ const TOPIC: KindOf = KindOf::Topic;
 const FACT: KindOf = KindOf::Fact;
 const ENTRY: KindOf = KindOf::Entry;
 const FOLLOWUP: KindOf = KindOf::Followup;
+const PROPOSAL: KindOf = KindOf::Proposal;
 
 type Source = (&'static [KindOf], Wanted);
 
@@ -77,17 +78,20 @@ const TOPICS: Source = (&[TOPIC], Wanted::Live);
 const FACTS: Source = (&[FACT], Wanted::Writable);
 const ENTRIES: Source = (&[ENTRY], Wanted::Live);
 const FOLLOWUPS: Source = (&[FOLLOWUP], Wanted::Writable);
-const DOCUMENTS: Source = (&[TOPIC, FACT, ENTRY, FOLLOWUP], Wanted::Live);
+const DOCUMENTS: Source = (&[TOPIC, FACT, ENTRY, FOLLOWUP, PROPOSAL], Wanted::Live);
 const SHOWN: Source = (
-    &[TOPIC, FACT, ENTRY, FOLLOWUP],
+    &[TOPIC, FACT, ENTRY, FOLLOWUP, PROPOSAL],
     Wanted::LiveOrEnded(&[TOPIC, FACT, ENTRY]),
 );
-const WRITABLE: Source = (&[TOPIC, FACT, ENTRY, FOLLOWUP], Wanted::Writable);
+const WRITABLE: Source = (&[TOPIC, FACT, ENTRY, FOLLOWUP, PROPOSAL], Wanted::Writable);
 const RENAMABLE: Source = (&[TOPIC, FACT, ENTRY], Wanted::Writable);
-const MOVABLE: Source = (&[FACT, ENTRY, FOLLOWUP], Wanted::Writable);
+const MOVABLE: Source = (&[FACT, ENTRY, FOLLOWUP, PROPOSAL], Wanted::Writable);
 const TOPICS_AND_ENTRIES: Source = (&[TOPIC, ENTRY], Wanted::Live);
 const FORKED: Source = (&KindOf::ALL, Wanted::Forked);
-const ENDED: Source = (&[TOPIC, FACT, ENTRY, FOLLOWUP], Wanted::Reopenable);
+const ENDED: Source = (
+    &[TOPIC, FACT, ENTRY, FOLLOWUP, PROPOSAL],
+    Wanted::Reopenable,
+);
 
 // clap keeps a hidden candidate only where no visible one, a flag included, starts with what
 // was typed.
@@ -497,6 +501,8 @@ mod tests {
                 "new followup touching",
                 "new followup entry",
                 "new followup about",
+                "new proposal topics",
+                "new proposal about",
                 "checkout target",
                 "save target",
                 "discard target",
@@ -528,6 +534,7 @@ mod tests {
                 "ideas topic",
                 "entries topic",
                 "followups about",
+                "proposals topic",
                 "where topic",
                 "where machine",
             ],
@@ -545,7 +552,7 @@ mod tests {
                 hint => assert_eq!(hint, ValueHint::Unknown, "{named}"),
             }
         }
-        assert_eq!(files, ["new followup body_file"]);
+        assert_eq!(files, ["new followup body_file", "new proposal body_file"]);
         assert_eq!(
             directories,
             [
