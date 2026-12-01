@@ -33,9 +33,9 @@ not fit, by count, and its parts as counts of what is filed on them. A
 long opener leaves topics out and says so; `worklog context --json`
 has them all.
 
-Read a fact before relying on it: `worklog show <topic>/<name>`. A
-session handing work to a subagent gives it the facts that work rests on,
-since a subagent opens with none.
+Read a fact before relying on it: `worklog show <topic>/<name>` (pass
+several targets in one call). A session handing work to a subagent gives
+it the facts that work rests on, since a subagent opens with none.
 
 Another session or machine may write to the store while this one runs.
 Before relying on a document read much earlier in the session, run
@@ -82,9 +82,9 @@ what happens next, the triage under Open work.
    is the document's fields between two `+++` lines, then its body. The
    fields are TOML: text in quotes, a date bare as `2026-11-01`, a list as
    `["lantern", "atlas"]`. A field that holds another document holds its
-   name. `summary` is the claim alone: one line of at most 100
+   name. `summary` is the claim alone: one line of at most 90
    characters, never empty and with no link in it, and the why goes in the
-   body. One that is longer or holds a link is refused when it is new or
+   body. One past the limit or holding a link is refused when it is new or
    changed, and the refusal quotes what of it is past the limit. A field
    the kind does not have is refused. A fact's draft
    holds `topic` and `confirmed`, and an idea's `idea = true` besides. A

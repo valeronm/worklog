@@ -16,8 +16,9 @@ pub(crate) const DUE: &str = "due — before acting on one, read Open work in th
 const CLOSING: &str = "Durable facts and ideas, by name where they fit and counted where not —\n\
      `worklog facts <topic>` for a topic's facts,\n\
      `worklog ideas <topic>` for a topic's ideas,\n\
-     `worklog show <topic>/<name>` for one,\n\
-     `worklog followups <topic>` for open work.\n";
+     `worklog show <topic>/<name> [...]` to read one or several,\n\
+     `worklog followups <topic>` for open work.\n\
+     Read the worklog skill before capturing, writing or triaging.\n";
 
 fn wrapped(items: &[&str]) -> String {
     let mut lines: Vec<String> = Vec::new();
@@ -481,8 +482,9 @@ mod tests {
             "Durable facts and ideas, by name where they fit and counted where not —\n\
              `worklog facts <topic>` for a topic's facts,\n\
              `worklog ideas <topic>` for a topic's ideas,\n\
-             `worklog show <topic>/<name>` for one,\n\
-             `worklog followups <topic>` for open work.\n"
+             `worklog show <topic>/<name> [...]` to read one or several,\n\
+             `worklog followups <topic>` for open work.\n\
+             Read the worklog skill before capturing, writing or triaging.\n"
         );
     }
 
