@@ -121,16 +121,16 @@ draft of its document is open.
   which says why and where the matter went. `--by <document>` records
   what ended it: the entry that built an idea, the fact that superseded
   another. A topic does not end while a fact, an idea, a followup, a
-  proposal, a claim or another topic still names it.
-  An ended document still reads with `show`, is left out of listings
-  unless `--ended` is given, and takes no change until `worklog reopen
-  <target>` brings it back. Ending a document leaves every live document
-  that links it resting on something that is over. `end`, `done` and
-  `drop` list them on stderr, leaving out an entry or a proposal that only
-  links it: read each one whole and decide what became of it, in the same
-  session. Outside a triage a session leaves an open proposal as it
-  stands, and one that an ending lists, or that `check` notes as about an
-  ended document, waits for the triage.
+  proposal, a claim or another topic still names it. An ended document
+  still reads with `show`, is left out of listings unless `--ended` is
+  given, and takes no change until `worklog reopen <target>` brings it
+  back. Ending a document leaves every live document that links it
+  resting on something that is over. `end`, `done` and `drop` list them
+  on stderr, leaving out an entry or a proposal that only links it: read
+  each one whole and decide what became of it, in the same session.
+  Outside a triage a session leaves an open proposal as it stands, and one
+  that an ending lists, or that `check` notes as about an ended document,
+  waits for the triage.
 - `worklog done <followup> [note]` and `worklog drop <followup>
   <note>` end a followup; a `drop` note says why the work fell away.
   `worklog trigger`, under Open work, sets when one comes up again.
@@ -312,13 +312,17 @@ it changes no document but the proposals it makes: a pass is one reading,
 and the user weighs what it found.
 
 A pass reads from a day: the day of the entry the last pass ended in, or
-the day the user gives. `worklog dream --since <date>` lists the jobs, and
-for each the days from that one to today and its units, each with the
-command that prints its packet, `worklog dream hygiene <unit> --since
-<date>`: the entries of those days, what is filed on the topic, and the
-proposals already made about any of it or about the topic. Read each unit
-with the command as the index prints it. Units are independent, so each
-can go to a subagent.
+the day the user gives. The entries earlier passes ended in are those
+`worklog search dream-pass --brief` lists as `<date>-dream-pass`, and the
+latest of those dates is the day to read from.
+
+`worklog dream --since <date>` lists the jobs, and for each the days from
+that one to today and its units, each with the command that prints its
+packet, `worklog dream hygiene <unit> --since <date>`. A packet holds the
+entries of those days, what is filed on the topic, and the proposals
+already made about any of it or about the topic. Read each unit with the
+command as the index prints it. Units are independent, so each can go to
+a subagent.
 
 The `hygiene` job looks for a document the packet's entries left untrue,
 done or built, and for two documents stating one thing. Open what a
@@ -332,8 +336,9 @@ packet already covers is raised again only with evidence that proposal did
 not have, and it links the earlier one: a rejected proposal's note holds
 why it was turned down.
 
-The pass ends in an entry, as finished work does, holding the day the pass
-read from and the units it read.
+The pass ends in an entry, as finished work does, named `dream-pass`
+(`worklog new entry dream-pass`) and holding the day the pass read from
+and the units it read.
 
 ## A proposal triage
 

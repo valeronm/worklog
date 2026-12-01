@@ -298,6 +298,23 @@ mod tests {
             .map(|entry| entry.row.document.clone())
             .collect();
         assert_eq!(entries, [last, first]);
+
+        let JobState::Window {
+            since,
+            until,
+            units,
+        } = hygiene(&dream(&deps.read(), "2026-10-09").unwrap()).clone()
+        else {
+            panic!("today opens a window of one day");
+        };
+        assert_eq!(
+            (since.to_string(), until.to_string()),
+            ("2026-10-09".to_owned(), "2026-10-09".to_owned())
+        );
+        let counted: Vec<_> = (units.iter())
+            .map(|unit| (unit.topic.address(), unit.entry_count))
+            .collect();
+        assert_eq!(counted, [("lantern", 1)]);
     }
 
     #[test]
