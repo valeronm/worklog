@@ -1,7 +1,8 @@
 use super::{has, lacks, ok};
 use crate::respond;
 use worklog_app::testing::{
-    ENDED_FACT, entry, fact, fact_fields, followup, fork, world, world_with_atlas,
+    ENDED_FACT, REJECTED, entry, fact, fact_fields, followup, fork, proposal, world,
+    world_with_atlas,
 };
 use worklog_app::{ReadDeps, list, show};
 use worklog_domain::id::DocumentId;
@@ -256,6 +257,56 @@ fn followups_lead_with_the_state_of_their_trigger() {
 }
 
 #[test]
+fn proposals_lead_with_their_job_and_name_what_they_are_about() {
+    let (world, lantern) = world();
+    let relay = fact(&world, &lantern, "relay", "");
+    let open = proposal(
+        &world,
+        &[&lantern],
+        "End the relay fact",
+        &format!("about = \"{relay}\"\n"),
+    );
+    let rejected = proposal(&world, &[&lantern], "Drop the fuse idea", REJECTED);
+
+    let html = ok(&world, "/proposals");
+    has(
+        &html,
+        "<p class=\"summary\">1 proposal · <a href=\"/proposals?ended=1\">ended too</a></p>",
+    );
+    has(
+        &html,
+        &format!(
+            "<li><span class=\"label\">hygiene</span> \
+             <a class=\"title\" href=\"/doc/{open}\">{}</a> \
+             <span class=\"chips\"><a href=\"/doc/{lantern}\">lantern</a></span>\
+             <div class=\"what\">End the relay fact</div>\
+             <span class=\"details\">about <a href=\"/doc/{relay}\">lantern/relay</a></span></li>",
+            open.short()
+        ),
+    );
+    lacks(&html, "Drop the fuse idea");
+
+    let ended = ok(&world, "/proposals?ended=1");
+    has(
+        &ended,
+        &format!(
+            "<a class=\"title ended\" href=\"/doc/{rejected}\" title=\"ended rejected\">{}</a> \
+             <span class=\"mark\">ended rejected</span> \
+             <span class=\"chips\"><a href=\"/doc/{lantern}\">lantern</a></span>\
+             <div class=\"what\">Drop the fuse idea</div>\
+             <span class=\"details\">n</span></li>",
+            rejected.short()
+        ),
+    );
+
+    let under = ok(&world, &format!("/proposals?topic={lantern}"));
+    has(
+        &under,
+        &format!("<p class=\"summary\">1 proposal under <a href=\"/doc/{lantern}\">lantern</a> · "),
+    );
+}
+
+#[test]
 fn an_empty_listing_says_so() {
     let (world, _) = world();
     has(
@@ -314,7 +365,7 @@ fn a_narrowed_listing_makes_one_more_read_to_name_what_it_is_under() {
         show::show(deps, lantern.as_str()).expect("a document");
     });
     assert_eq!((listing, naming), (3, 1));
-    for target in ["/facts", "/ideas", "/entries", "/followups"] {
+    for target in ["/facts", "/ideas", "/entries", "/followups", "/proposals"] {
         assert_eq!(page_scans(target, false), 2, "{target}");
         assert_eq!(page_scans(target, true), listing + naming, "{target}");
     }

@@ -1,17 +1,18 @@
 use super::{has, lacks, main_of, ok, page, stamp};
 use crate::respond;
 use worklog_app::testing::{
-    ENDED, ENDED_FACT, REMOVED, World, claim_fields, entry, fact, followup, fork, head_id, part_of,
-    topic, topic_fields, uses, world,
+    ENDED, ENDED_FACT, REJECTED, REMOVED, World, claim_fields, entry, fact, followup, fork,
+    head_id, part_of, proposal, topic, topic_fields, uses, world,
 };
 use worklog_domain::id::{DocumentId, VersionId};
 
-fn tabs(topic: &DocumentId, current: &str, counts: [usize; 5]) -> String {
+fn tabs(topic: &DocumentId, current: &str, counts: [usize; 6]) -> String {
     let tabs = [
         ("?show=parts", "Parts"),
         ("", "Facts"),
         ("?show=ideas", "Ideas"),
         ("?show=followups", "Follow-ups"),
+        ("?show=proposals", "Proposals"),
         ("?show=entries", "Entries"),
     ];
     let links: Vec<String> = (tabs.iter().zip(counts))
@@ -59,7 +60,7 @@ fn lit() -> Lit {
     }
 }
 
-const FILED: [usize; 5] = [1, 2, 1, 1, 1];
+const FILED: [usize; 6] = [1, 2, 1, 1, 0, 1];
 
 fn filed(world: &World, lantern: &DocumentId, atlas: &DocumentId) -> [DocumentId; 5] {
     let relay = fact(world, lantern, "relay-pin", "");
@@ -231,12 +232,39 @@ fn a_topic_shows_the_section_asked_for_under_the_same_counts() {
     );
 
     let of_part = ok(&world, &format!("/doc/{atlas}?show=parts"));
-    has(&of_part, &tabs(&atlas, "Parts", [0, 1, 1, 1, 1]));
+    has(&of_part, &tabs(&atlas, "Parts", [0, 1, 1, 1, 0, 1]));
     has(&of_part, "<h2>Parts</h2>\n<p class=\"muted\">None.</p>");
     has(
         &of_part,
         &format!("<dt>part_of</dt><dd><a href=\"/doc/{lantern}\">lantern</a></dd>"),
     );
+}
+
+#[test]
+fn a_topic_lists_its_open_proposals_under_a_tab_of_their_own() {
+    let (world, lantern) = world();
+    let atlas = topic(&world, "atlas", &part_of(&[&lantern]));
+    let open = proposal(&world, &[&atlas], "End the relay fact", "");
+    proposal(&world, &[&lantern], "Drop the fuse idea", REJECTED);
+
+    let html = ok(&world, &format!("/doc/{lantern}?show=proposals"));
+    has(&html, &tabs(&lantern, "Proposals", [1, 0, 0, 0, 1, 0]));
+    has(
+        &html,
+        &format!("<h2><a href=\"/proposals?topic={lantern}\">Proposals</a></h2>"),
+    );
+    has(
+        &html,
+        &format!(
+            "<li><span class=\"label\">hygiene</span> \
+             <a class=\"title\" href=\"/doc/{open}\">{}</a> \
+             <span class=\"chips\"><a href=\"/doc/{atlas}\">atlas</a></span>\
+             <div class=\"what\">End the relay fact</div></li>",
+            open.short()
+        ),
+    );
+    assert_eq!(main_of(&html).matches("<li>").count(), 1);
+    lacks(&html, "Drop the fuse idea");
 }
 
 #[test]
@@ -269,7 +297,7 @@ fn a_topic_that_is_forked_or_ended_is_marked_as_its_document_is() {
     );
     assert_eq!(forked.matches("<article class=\"head\">").count(), 2);
     assert_eq!(forked.matches("<h2 class=\"stamp\">").count(), 2);
-    has(&forked, &tabs(&lantern, "Facts", [0, 0, 0, 0, 0]));
+    has(&forked, &tabs(&lantern, "Facts", [0, 0, 0, 0, 0, 0]));
     has(
         &forked,
         &format!(
@@ -327,15 +355,17 @@ fn a_tab_s_count_is_the_length_of_the_listing_its_section_links_to() {
     fact(&world, &phone, "strap", "idea = true\n");
     fact(&world, &phone, "gone", ENDED_FACT);
     followup(&world, &[&phone, &atlas], "open", "");
+    proposal(&world, &[&phone], "End the case fact", "");
+    proposal(&world, &[&phone], "Drop the strap idea", REJECTED);
     entry(&world, "2026-10-08", "wiring", &[&phone]);
     entry(&world, "2026-10-09", "case", &[&phone]);
     entry(&world, "2026-10-09", "chair", &[&world.machine()]);
 
     let rows = |target: String| main_of(&ok(&world, &target)).matches("<li>").count();
     for (topic, counts) in [
-        (&lantern, [1, 2, 1, 1, 2]),
-        (&atlas, [1, 2, 1, 1, 2]),
-        (&phone, [0, 2, 1, 1, 2]),
+        (&lantern, [1, 2, 1, 1, 1, 2]),
+        (&atlas, [1, 2, 1, 1, 1, 2]),
+        (&phone, [0, 2, 1, 1, 1, 2]),
     ] {
         has(
             &ok(&world, &format!("/doc/{topic}")),
@@ -346,6 +376,7 @@ fn a_tab_s_count_is_the_length_of_the_listing_its_section_links_to() {
             rows(format!("/facts?topic={topic}")),
             rows(format!("/ideas?topic={topic}")),
             rows(format!("/followups?topic={topic}")),
+            rows(format!("/proposals?topic={topic}")),
             rows(format!("/entries?topic={topic}")),
         ];
         assert_eq!(listed, counts, "{topic}");
@@ -500,11 +531,12 @@ fn topic_page_scans(size: usize) -> usize {
         ("?show=parts", "Parts", size),
         ("?show=ideas", "Ideas", size),
         ("?show=followups", "Follow-ups", size),
+        ("?show=proposals", "Proposals", 0),
         ("?show=entries", "Entries", size),
     ] {
         let page = respond(&deps, "GET", &format!("/doc/{lantern}{show}"));
         assert_eq!(page.status, 200, "{show}: {}", page.html);
-        let counts = [size, 2 * size, size, size, size];
+        let counts = [size, 2 * size, size, size, 0, size];
         has(&page.html, &tabs(&lantern, current, counts));
         assert_eq!(main_of(&page.html).matches("<li>").count(), rows, "{show}");
     }
@@ -513,7 +545,7 @@ fn topic_page_scans(size: usize) -> usize {
 
 #[test]
 fn a_topic_page_scans_the_store_the_same_whatever_the_topic_holds() {
-    let a_request = 19;
-    assert_eq!(topic_page_scans(1), 5 * a_request);
-    assert_eq!(topic_page_scans(7), 5 * a_request);
+    let a_request = 22;
+    assert_eq!(topic_page_scans(1), 6 * a_request);
+    assert_eq!(topic_page_scans(7), 6 * a_request);
 }

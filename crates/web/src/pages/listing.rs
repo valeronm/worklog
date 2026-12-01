@@ -9,7 +9,7 @@ use worklog_app::check::{Check, Finding};
 use worklog_app::list::{EntryRow, FactRow};
 use worklog_app::search::{Hit, Query};
 use worklog_app::show::Shown;
-use worklog_app::{FollowupRow, Reference, Row, TriggerShown, counted};
+use worklog_app::{FollowupRow, ProposalRow, Reference, Row, TriggerShown, counted};
 use worklog_render::{check_summary, hit_lines, trigger_state};
 
 pub struct Item {
@@ -57,6 +57,18 @@ impl From<&FollowupRow> for Item {
     }
 }
 
+impl From<&ProposalRow> for Item {
+    fn from(proposal: &ProposalRow) -> Item {
+        let note = (proposal.note.as_deref()).map(|note| vec![Text::plain(note)]);
+        let about =
+            (proposal.about.as_ref()).map(|about| vec![Text::plain("about"), Text::naming(about)]);
+        Item {
+            details: [note, about].into_iter().flatten().collect(),
+            ..Item::new(&proposal.row, proposal.job.word())
+        }
+    }
+}
+
 pub(super) fn leave_out(rows: &mut [Item], href: &str) {
     for row in rows {
         row.topics.retain(|chip| chip.href != href);
@@ -76,6 +88,10 @@ pub(super) fn entry_items(rows: &[EntryRow]) -> Vec<Item> {
 }
 
 pub(super) fn followup_items(rows: &[FollowupRow]) -> Vec<Item> {
+    rows.iter().map(Item::from).collect()
+}
+
+pub(super) fn proposal_items(rows: &[ProposalRow]) -> Vec<Item> {
     rows.iter().map(Item::from).collect()
 }
 
@@ -150,6 +166,11 @@ impl Listing {
     pub fn followups(rows: &[FollowupRow], scope: Scope) -> Listing {
         let nouns = ("follow-up", "follow-ups");
         Listing::new(Place::Followups, nouns, scope, followup_items(rows))
+    }
+
+    pub fn proposals(rows: &[ProposalRow], scope: Scope) -> Listing {
+        let nouns = ("proposal", "proposals");
+        Listing::new(Place::Proposals, nouns, scope, proposal_items(rows))
     }
 }
 

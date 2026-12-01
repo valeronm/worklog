@@ -57,6 +57,7 @@ fn home_nests_the_unended_topics_under_what_they_are_part_of_with_their_counts()
         "/ideas",
         "/entries",
         "/followups",
+        "/proposals",
         "/search",
         "/log",
         "/check",

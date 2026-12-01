@@ -135,6 +135,7 @@ fn topic_page(deps: &ReadDeps, document: &ShownDocument, query: &Query) -> Resul
         facts: &list::facts(deps, topic, false)?,
         ideas: &list::ideas(deps, topic, false)?,
         followups: &list::followups(deps, topic, false)?,
+        proposals: &list::proposals(deps, topic, None, false)?,
         entries: &list::entries(deps, topic, None, false)?,
         claims: &list::claims_on(deps, &document.document)?,
     };
@@ -247,6 +248,9 @@ fn route(deps: &ReadDeps, path: &str, query: &Query) -> Result<Page, Problem> {
         }
         Place::Followups => {
             Listing::followups(&list::followups(deps, topic, ended)?, scope()?).render()?
+        }
+        Place::Proposals => {
+            Listing::proposals(&list::proposals(deps, topic, None, ended)?, scope()?).render()?
         }
         Place::Search => return searched(deps, query),
         Place::Log => logged(deps, query)?,
