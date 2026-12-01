@@ -1,6 +1,6 @@
 ---
 name: worklog
-description: Record work done, durable facts, ideas, follow-ups and topics in the worklog store, and look them up. Use when asked to log work ("log this", "write an entry"), when a piece of work finishes (pushed, merged, released, the user calls it done, a question is researched to its answer, or the session turns to another task), when a durable fact, a decision or an unbuilt idea is stated, when open work needs closing or rescheduling, when new work starts in a project that has a topic, or when a topic is raised without enough context to act on and the store may hold it. Every write goes through the `worklog` binary; nothing in the store is edited by hand.
+description: Record work done, durable facts, ideas, follow-ups and topics in the worklog store, and look them up. Use when asked to log work ("log this", "write an entry"), when a piece of work finishes (pushed, merged, released, the user calls it done, a question is researched to its answer, or the session turns to another task), when a durable fact, a decision or an unbuilt idea is stated, when open work needs closing or rescheduling, when new work starts in a project that has a topic, when asked for a dream pass or a proposal triage, or when a topic is raised without enough context to act on and the store may hold it. Every write goes through the `worklog` binary; nothing in the store is edited by hand.
 ---
 
 # worklog
@@ -30,11 +30,10 @@ document among what it loads, how many drafts and followups are open, how
 many proposals wait for a triage, then each topic the session loads: the
 topics claimed for its directory, the machine's topic, the topics those
 are part of or use, and a part of the machine's topic whose other wholes
-all load. A topic comes
-with its summary, its facts and ideas by name or, where the names would
-not fit, by count, and its parts as counts of what is filed on them. A
-long opener leaves topics out and says so; `worklog context --json`
-has them all.
+all load. A topic comes with its summary, its facts and ideas by name or,
+where the names would not fit, by count, and its parts as counts of what
+is filed on them. A long opener leaves topics out and says so; `worklog
+context --json` has them all.
 
 Read a fact before relying on it: `worklog show <topic>/<name>` (pass
 several targets in one call). A session handing work to a subagent gives
@@ -102,8 +101,8 @@ what happens next, the triage under Open work.
    for another edit. `worklog discard <target>` deletes the draft. A save
    needs no `worklog check` after it: it refuses what `check` calls a
    problem, and it notes on stderr each new link that leads nowhere or,
-   outside an entry, to an ended document. Correct a link that was
-   mistyped; one written before its target exists may stay.
+   outside an entry and a proposal, to an ended document. Correct a link
+   that was mistyped; one written before its target exists may stay.
 
 A draft is taken by its document's name or id; its path is only for the
 edit. If `save` says the document moved on since the draft was checked
@@ -124,12 +123,14 @@ draft of its document is open.
   another. A topic does not end while a fact, an idea, a followup, a
   proposal, a claim or another topic still names it.
   An ended document still reads with `show`, is left out of listings
-  unless `--ended` is given, and takes no change until `worklog
-  reopen <target>` brings it back.
-  Ending a document leaves every live document that links it resting on
-  something that is over. `end`, `done` and `drop` list them on stderr,
-  entries left out: read each one whole and decide what became of it, in
-  the same session.
+  unless `--ended` is given, and takes no change until `worklog reopen
+  <target>` brings it back. Ending a document leaves every live document
+  that links it resting on something that is over. `end`, `done` and
+  `drop` list them on stderr, leaving out an entry or a proposal that only
+  links it: read each one whole and decide what became of it, in the same
+  session. Outside a triage a session leaves an open proposal as it
+  stands, and one that an ending lists, or that `check` notes as about an
+  ended document, waits for the triage.
 - `worklog done <followup> [note]` and `worklog drop <followup>
   <note>` end a followup; a `drop` note says why the work fell away.
   `worklog trigger`, under Open work, sets when one comes up again.
@@ -310,11 +311,14 @@ writes what it finds as proposals. It runs when the user asks for one, and
 it changes no document but the proposals it makes: a pass is one reading,
 and the user weighs what it found.
 
-`worklog dream --since <date>` lists the jobs, and for each the days it
-covers and its units. `worklog dream hygiene <unit> --since <date>` prints
-one unit's packet: the entries of those days, what is filed on the topic,
-and the proposals already made about any of it. Units are independent, so
-each can go to a subagent.
+A pass reads from a day: the day of the entry the last pass ended in, or
+the day the user gives. `worklog dream --since <date>` lists the jobs, and
+for each the days from that one to today and its units, each with the
+command that prints its packet, `worklog dream hygiene <unit> --since
+<date>`: the entries of those days, what is filed on the topic, and the
+proposals already made about any of it or about the topic. Read each unit
+with the command as the index prints it. Units are independent, so each
+can go to a subagent.
 
 The `hygiene` job looks for a document the packet's entries left untrue,
 done or built, and for two documents stating one thing. Open what a
@@ -328,9 +332,8 @@ packet already covers is raised again only with evidence that proposal did
 not have, and it links the earlier one: a rejected proposal's note holds
 why it was turned down.
 
-Read every unit of a job before the pass ends, since the next pass starts
-from the day of the job's newest proposal. The pass ends in an entry, as
-finished work does.
+The pass ends in an entry, as finished work does, holding the day the pass
+read from and the units it read.
 
 ## A proposal triage
 
@@ -501,10 +504,10 @@ one. When nothing answers there, offer to start it.
 Cross-references are `[[name]]`: `[[lantern]]`,
 `[[lantern/relay-pin-is-fixed]]`, `[[2026-09-04-lamp-driver]]`, or the
 start of an id for a followup. A fact is linked with its topic, from
-inside that topic too. A link is resolved when its document is
-saved and follows its target through a rename; one written before its
-target exists resolves once the target is stored. Link to say where
-something was decided, not instead of saying it here. Only an entry may
+inside that topic too. A link is resolved when its document is saved and
+follows its target through a rename; one written before its target exists
+resolves once the target is stored. Link to say where something was
+decided, not instead of saying it here. Only an entry or a proposal may
 link an ended document. A link inside a code span is quoted, not made.
 Never delete a link because it failed to resolve: the target may be alive
 under another name or on a machine that has not synced.
@@ -515,13 +518,13 @@ a problem. A problem is what a write would have refused: a field naming a
 document that is missing or of another kind, a topic, a fact, a
 followup, a proposal or a claim naming an ended topic, a name two
 documents hold, a topic made part of itself, a file that does not read. A
-notice never changes the exit code: a link from a topic, a fact, a
-followup or a proposal that leads nowhere or to an ended document, which
-means the linking document has gone stale; an open proposal about an
-ended document; a version a newer binary wrote; documents of a kind this
-binary does not know; a claim whose directory is under the home directory
-and not stored that way. An entry's links are citations and are not
-checked.
+notice never changes the exit code: a link from a topic, a fact or a
+followup that leads nowhere or to an ended document, which means the
+linking document has gone stale; an open proposal about an ended
+document; a version a newer binary wrote; documents of a kind this binary
+does not know; a claim whose directory is under the home directory and
+not stored that way. An entry's links and a proposal's are citations and
+are not checked.
 
 A notice that a document links an ended one is a question about the
 linking document. Read the document whole, with the target and what
