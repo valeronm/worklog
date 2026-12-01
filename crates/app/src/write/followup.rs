@@ -9,7 +9,7 @@ use crate::draft::named;
 use crate::lookup::Lookup;
 use crate::rules::referencable;
 use crate::write::live::open;
-use crate::write::made::make;
+use crate::write::made::{BODY_ALONE, make};
 use crate::{Deps, Failure, Partly, Written, day_given, text};
 use worklog_domain::id::DocumentId;
 use worklog_domain::version::Fields;
@@ -67,8 +67,7 @@ pub fn new_followup(deps: &Deps, what: &NewFollowup) -> Result<Made, Partly<Made
         return Err(Failure::Usage("a followup names a topic".to_owned()).into());
     }
     if what.body.is_some() && what.summary.is_none() {
-        let body_alone = "a body is given with a summary; without one it is written in the draft";
-        return Err(Failure::Usage(body_alone.to_owned()).into());
+        return Err(Failure::Usage(BODY_ALONE.to_owned()).into());
     }
     let lookup = Lookup::new(deps.read().store);
     let topics = what

@@ -13,6 +13,9 @@ use worklog_domain::draft::Draft;
 use worklog_domain::version::Fields;
 use worklog_schema::KindOf;
 
+pub(crate) const BODY_ALONE: &str =
+    "a body is given with a summary; without one it is written in the draft";
+
 #[derive(Debug)]
 pub enum Made {
     Written(Written),
