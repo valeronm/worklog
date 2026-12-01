@@ -34,7 +34,7 @@ pub mod write;
 
 pub use lookup::Stored;
 pub use read::{
-    activity, check, context, drafts, holdings, list, machines, offer, search, show, usage,
+    activity, check, context, drafts, dream, holdings, list, machines, offer, search, show, usage,
 };
 pub use rows::{Addressed, FollowupRow, ProposalRow, Reference, Row, TriggerShown};
 pub use rules::StaleLink;
@@ -320,8 +320,9 @@ mod tests {
     #[test]
     fn a_listing_reads_no_body() {
         use crate::testing::{DONE, World, entry, fact, followup, proposal, topic};
+        use worklog_schema::Job;
         type Listing = fn(&ReadDeps) -> Result<(), Failure>;
-        let listings: [(&str, Listing); 13] = [
+        let listings: [(&str, Listing); 15] = [
             ("topics", |deps| list::topics(deps, None, false).map(drop)),
             ("facts", |deps| list::facts(deps, None, false).map(drop)),
             ("ideas", |deps| list::ideas(deps, None, false).map(drop)),
@@ -341,6 +342,12 @@ mod tests {
             ("due", |deps| context::due(deps, "/work").map(drop)),
             ("machines", |deps| machines::machines(deps).map(drop)),
             ("check", |deps| check::check(deps).map(drop)),
+            ("dream", |deps| {
+                dream::dream(deps, Some("2026-09-01")).map(drop)
+            }),
+            ("packet", |deps| {
+                dream::packet(deps, Job::Hygiene, "lantern", Some("2026-09-01")).map(drop)
+            }),
         ];
         for (name, listing) in listings {
             let world = World::new();
