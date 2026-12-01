@@ -505,9 +505,9 @@ pub enum ReadCommand {
         /// A unit the index lists for the job
         #[arg(add = complete::topics())]
         unit: Option<String>,
-        /// Start every window on this day, `YYYY-MM-DD`
+        /// The window's first day, `YYYY-MM-DD`; it runs to today
         #[arg(long)]
-        since: Option<String>,
+        since: String,
     },
     /// How often each command was run, on this machine and on every machine that syncs here
     Usage {

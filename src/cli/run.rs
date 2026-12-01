@@ -336,11 +336,8 @@ fn read(
         }
         ReadCommand::Check => output(&check::check(deps)?, json),
         ReadCommand::Dream { job, unit, since } => match (job, unit) {
-            (Some(job), Some(unit)) => output(
-                &dream::packet(deps, job.job(), unit, since.as_deref())?,
-                json,
-            ),
-            _ => output(&dream::dream(deps, since.as_deref())?, json),
+            (Some(job), Some(unit)) => output(&dream::packet(deps, job.job(), unit, since)?, json),
+            _ => output(&dream::dream(deps, since)?, json),
         },
         ReadCommand::Usage {
             machine,
@@ -591,32 +588,43 @@ mod tests {
     }
 
     #[test]
-    fn dream_prints_the_index_and_a_unit_s_packet_and_refuses_a_job_with_no_window() {
+    fn dream_prints_the_index_whose_packet_commands_read_its_window() {
         let fixture = Fixture::new();
-        entry(&fixture.world, "2026-10-08", "wiring", &[&fixture.lantern]);
-        assert_eq!(
-            refused(fixture.run(&["dream", "hygiene", "lantern"])),
-            "hygiene: has no proposal to start from; give --since <day>"
-        );
+        entry(&fixture.world, "2026-10-01", "wiring", &[&fixture.lantern]);
         let index = fixture.text(&["dream", "--since", "2026-10-01"]);
         assert!(
             index.starts_with("hygiene  2026-10-01 to 2026-10-09\n"),
             "{index}"
         );
-        assert!(index.contains("`worklog dream hygiene lantern`"), "{index}");
-        let packet = fixture.text(&["dream", "hygiene", "lantern", "--since", "2026-10-01"]);
-        assert!(packet.contains("\nentries\n2026-10-08  "), "{packet}");
+        let command = (index.split('`').nth(1))
+            .and_then(|command| command.strip_prefix("worklog "))
+            .unwrap_or_else(|| panic!("a packet command in {index}"));
+        assert_eq!(command, "dream hygiene lantern --since 2026-10-01");
+        let packet = fixture.text(&command.split(' ').collect::<Vec<_>>());
+        assert!(packet.contains("\nentries\n2026-10-01  "), "{packet}");
+        assert_eq!(
+            usage(fixture.run(&["dream", "--since", "2026-10-10"])),
+            "`2026-10-10` is after today"
+        );
     }
 
     #[test]
-    fn dream_names_a_job_only_with_its_unit() {
-        let Err(error) = Cli::parsed([NAME, "dream", "hygiene"]) else {
-            panic!("a job with no unit parsed");
-        };
-        assert_eq!(
-            error.kind(),
-            clap::error::ErrorKind::MissingRequiredArgument
-        );
+    fn dream_needs_a_day_in_both_forms_and_a_job_only_with_its_unit() {
+        let lines: [&[&str]; 3] = [
+            &["dream"],
+            &["dream", "hygiene", "lantern"],
+            &["dream", "hygiene", "--since", "2026-10-01"],
+        ];
+        for line in lines {
+            let Err(error) = Cli::parsed([&[NAME], line].concat()) else {
+                panic!("{line:?} parsed");
+            };
+            assert_eq!(
+                error.kind(),
+                clap::error::ErrorKind::MissingRequiredArgument,
+                "{line:?}"
+            );
+        }
     }
 
     #[test]

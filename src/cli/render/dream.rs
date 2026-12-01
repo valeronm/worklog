@@ -4,8 +4,9 @@ use super::listings::{dated, followup_line, proposal_line};
 use super::{INDENT, Render, line};
 use worklog_app::counted;
 use worklog_app::dream::{Dream, JobState, Packet, Unit};
+use worklog_schema::Date;
 
-fn unit_line(text: &mut String, job: &str, unit: &Unit) {
+fn unit_line(text: &mut String, job: &str, since: Date, unit: &Unit) {
     let counts = [
         counted(unit.entry_count, "entry", "entries"),
         counted(unit.fact_count, "fact", "facts"),
@@ -16,7 +17,7 @@ fn unit_line(text: &mut String, job: &str, unit: &Unit) {
     let fields = [
         format!("{INDENT}{address}"),
         counts.join(", "),
-        format!("`worklog dream {job} {address}`"),
+        format!("`worklog dream {job} {address} --since {since}`"),
     ];
     line(text, &fields);
 }
@@ -28,12 +29,6 @@ impl Render for Dream {
             let job = work.job.word();
             match &work.state {
                 JobState::NotBuilt => line(&mut text, &[job, "not built"]),
-                JobState::NoWindow => {
-                    line(
-                        &mut text,
-                        &[job, "no proposal to start from; give --since <day>"],
-                    );
-                }
                 JobState::Window {
                     since,
                     until,
@@ -41,7 +36,7 @@ impl Render for Dream {
                 } => {
                     line(&mut text, &[job.to_owned(), format!("{since} to {until}")]);
                     for unit in units {
-                        unit_line(&mut text, job, unit);
+                        unit_line(&mut text, job, *since, unit);
                     }
                 }
             }
@@ -106,7 +101,7 @@ mod tests {
     fn lantern_unit() -> Unit {
         let (world, lantern, _) = world_with_atlas();
         entry(&world, "2026-10-01", "lamp-driver", &[&lantern]);
-        let index = dream::dream(&world.deps().read(), Some("2026-09-04")).expect("an index");
+        let index = dream::dream(&world.deps().read(), "2026-09-04").expect("an index");
         let JobState::Window { units, .. } = index.jobs[0].state.clone() else {
             panic!("a window");
         };
@@ -137,10 +132,6 @@ mod tests {
                 },
                 JobWork {
                     job: Job::Capture,
-                    state: JobState::NoWindow,
-                },
-                JobWork {
-                    job: Job::Feedback,
                     state: JobState::NotBuilt,
                 },
             ],
@@ -148,9 +139,9 @@ mod tests {
         assert_eq!(
             index.text(),
             "hygiene  2026-09-04 to 2026-10-09\n\
-             \x20   lantern  2 entries, 1 fact, 1 idea, 1 followup  `worklog dream hygiene lantern`\n\
-             capture  no proposal to start from; give --since <day>\n\
-             feedback  not built\n"
+             \x20   lantern  2 entries, 1 fact, 1 idea, 1 followup  \
+             `worklog dream hygiene lantern --since 2026-09-04`\n\
+             capture  not built\n"
         );
     }
 

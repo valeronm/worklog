@@ -8,7 +8,6 @@ use core::cmp::Reverse;
 
 use serde::Serialize;
 
-use crate::heads::row_head;
 use crate::index::Topics;
 use crate::list::{EntryRow, FactRow};
 use crate::lookup::{Lookup, Names};
@@ -37,8 +36,6 @@ pub struct JobWork {
 pub enum JobState {
     /// This worklog has no reading for the job.
     NotBuilt,
-    /// The job has no proposal to start from and no day was given.
-    NoWindow,
     Window {
         since: Date,
         until: Date,
@@ -76,45 +73,35 @@ fn is_built(job: Job) -> bool {
 struct Reading<'a> {
     lookup: Lookup<'a>,
     topics: Topics,
+    since: Date,
     today: Date,
-    given: Option<Date>,
 }
 
 impl<'a> Reading<'a> {
-    fn of(deps: &ReadDeps<'a>, since: Option<&str>) -> Result<Reading<'a>, Failure> {
+    fn of(deps: &ReadDeps<'a>, since: &str) -> Result<Reading<'a>, Failure> {
+        let today = deps.today()?;
+        let since = day_given(since)?;
+        if since > today {
+            return Err(Failure::Usage(format!("`{since}` is after today")));
+        }
         let lookup = Lookup::new(deps.store);
         Ok(Reading {
             topics: Topics::load(&lookup)?,
             lookup,
-            today: deps.today()?,
-            given: since.map(day_given).transpose()?,
+            since,
+            today,
         })
     }
 
-    // The day given, or the day the job's newest proposal was created, ended or not.
-    fn since(&self, job: Job) -> Result<Option<Date>, Failure> {
-        if self.given.is_some() {
-            return Ok(self.given);
-        }
-        let proposals = self.lookup.of_kind(KindOf::Proposal)?;
-        Ok((proposals.iter())
-            .filter_map(|document| row_head(document))
-            .filter_map(|(_, record)| match record.content {
-                Content::Proposal(proposal) if proposal.job == job => Some(proposal.created),
-                _ => None,
-            })
-            .max())
-    }
-
     // The entries dated in the window, by the live topics each lists.
-    fn entries(&self, since: Date) -> Result<BTreeMap<DocumentId, Vec<EntryRow>>, Failure> {
+    fn entries(&self) -> Result<BTreeMap<DocumentId, Vec<EntryRow>>, Failure> {
         let documents = self.lookup.of_kind(KindOf::Entry)?;
         let mut by_topic: BTreeMap<DocumentId, Vec<EntryRow>> = BTreeMap::new();
         for found in shown(&self.topics, &documents, false) {
             let Content::Entry(entry) = found.record.content else {
                 continue;
             };
-            if entry.date < since || entry.date > self.today {
+            if entry.date < self.since || entry.date > self.today {
                 continue;
             }
             for topic in entry.topics {
@@ -134,20 +121,17 @@ impl<'a> Reading<'a> {
     }
 }
 
-/// For each job, its window and the units in it. A day that is not `YYYY-MM-DD` is a usage
-/// failure.
-pub fn dream(deps: &ReadDeps, since: Option<&str>) -> Result<Dream, Failure> {
+/// For each job, its window from `since` to today and the units in it. A day that is not
+/// `YYYY-MM-DD`, or is after today, is a usage failure.
+pub fn dream(deps: &ReadDeps, since: &str) -> Result<Dream, Failure> {
     let reading = Reading::of(deps, since)?;
     let mut jobs = Vec::new();
     for job in Job::ALL {
         let state = if is_built(job) {
-            match reading.since(job)? {
-                None => JobState::NoWindow,
-                Some(since) => JobState::Window {
-                    since,
-                    until: reading.today,
-                    units: units(&reading, since)?,
-                },
+            JobState::Window {
+                since: reading.since,
+                until: reading.today,
+                units: units(&reading)?,
             }
         } else {
             JobState::NotBuilt
@@ -157,8 +141,8 @@ pub fn dream(deps: &ReadDeps, since: Option<&str>) -> Result<Dream, Failure> {
     Ok(Dream { jobs })
 }
 
-fn units(reading: &Reading, since: Date) -> Result<Vec<Unit>, Failure> {
-    let entries = reading.entries(since)?;
+fn units(reading: &Reading) -> Result<Vec<Unit>, Failure> {
+    let entries = reading.entries()?;
     let listed: BTreeSet<DocumentId> = entries.keys().cloned().collect();
     let filings = Filings::of(&reading.lookup, &listed)?;
     let names = Names::of(&reading.lookup);
@@ -179,16 +163,12 @@ fn units(reading: &Reading, since: Date) -> Result<Vec<Unit>, Failure> {
     Ok(units)
 }
 
-/// One unit's reading: the entries of the window that list the topic, what is filed on the
-/// topic itself and not ended, and the job's proposals about any of it or about no one
-/// document, ended ones included. Refuses a job with no reading or no window, an address that
-/// is not one topic, and a topic no entry in the window lists.
-pub fn packet(
-    deps: &ReadDeps,
-    job: Job,
-    unit: &str,
-    since: Option<&str>,
-) -> Result<Packet, Failure> {
+/// One unit's reading over the window from `since` to today: the entries of the window that
+/// list the topic, what is filed on the topic itself and not ended, and the job's proposals
+/// about any of it or about no one document, ended ones included. A day is taken as `dream`
+/// takes it. Refuses a job with no reading, an address that is not one topic, and a topic no
+/// entry in the window lists.
+pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Packet, Failure> {
     let reading = Reading::of(deps, since)?;
     if !is_built(job) {
         return Err(Failure::at(
@@ -196,13 +176,12 @@ pub fn packet(
             "is not a job this worklog reads for",
         ));
     }
-    let Some(since) = reading.since(job)? else {
-        let needs = "has no proposal to start from; give --since <day>";
-        return Err(Failure::at(job.word(), needs));
-    };
     let topic = reading.lookup.one_topic(unit)?;
-    let Some(mut entries) = reading.entries(since)?.remove(&topic) else {
-        let none = format!("no entry from {since} to {} lists it", reading.today);
+    let Some(mut entries) = reading.entries()?.remove(&topic) else {
+        let none = format!(
+            "no entry from {} to {} lists it",
+            reading.since, reading.today
+        );
         return Err(Failure::at(unit, none));
     };
     entries.sort_by(|a, b| (Reverse(a.date), &a.row.label).cmp(&(Reverse(b.date), &b.row.label)));
@@ -252,7 +231,7 @@ pub fn packet(
     Ok(Packet {
         job,
         topic: reading.addressed(&topic, &Names::of(&reading.lookup))?,
-        since,
+        since: reading.since,
         until: reading.today,
         entries,
         facts,
@@ -279,59 +258,72 @@ mod tests {
     }
 
     #[test]
-    fn a_job_with_no_proposal_has_no_window_until_a_day_is_given() {
+    fn the_window_runs_from_the_day_given_to_today_both_days_included() {
         let (world, lantern, _) = world_with_atlas();
-        entry(&world, "2026-10-01", "lamp-driver", &[&lantern]);
+        entry(&world, "2026-09-30", "too-early", &[&lantern]);
+        let first = entry(&world, "2026-10-01", "lamp-driver", &[&lantern]);
+        let last = entry(&world, "2026-10-09", "wiring", &[&lantern]);
+        proposal(&world, &[&lantern], "End the relay fact", REJECTED);
         let deps = world.deps();
-        let bare = dream(&deps.read(), None).unwrap();
-        let jobs: Vec<Job> = bare.jobs.iter().map(|work| work.job).collect();
+        let index = dream(&deps.read(), "2026-10-01").unwrap();
+        let jobs: Vec<Job> = index.jobs.iter().map(|work| work.job).collect();
         assert_eq!(jobs, Job::ALL);
-        assert_eq!(*hygiene(&bare), JobState::NoWindow);
         assert!(
-            bare.jobs[1..]
+            index.jobs[1..]
                 .iter()
                 .all(|work| work.state == JobState::NotBuilt)
         );
-
-        let Err(Failure::Refused(text)) = packet(&deps.read(), Job::Hygiene, "lantern", None)
+        let JobState::Window {
+            since,
+            until,
+            units,
+        } = hygiene(&index).clone()
         else {
-            panic!("a packet needs a window");
+            panic!("a day opens the window");
         };
         assert_eq!(
-            text,
-            "hygiene: has no proposal to start from; give --since <day>"
+            (since.to_string(), until.to_string()),
+            ("2026-10-01".to_owned(), "2026-10-09".to_owned())
         );
-        let Err(Failure::Refused(text)) = packet(&deps.read(), Job::Capture, "lantern", None)
-        else {
-            panic!("a job with no reading has no packet");
-        };
-        assert_eq!(text, "capture: is not a job this worklog reads for");
+        let counted: Vec<_> = (units.iter())
+            .map(|unit| (unit.topic.address(), unit.entry_count))
+            .collect();
+        assert_eq!(counted, [("lantern", 2)]);
+
+        let found = packet(&deps.read(), Job::Hygiene, "lantern", "2026-10-01").unwrap();
+        let entries: Vec<DocumentId> = (found.entries.iter())
+            .map(|entry| entry.row.document.clone())
+            .collect();
+        assert_eq!(entries, [last, first]);
+    }
+
+    #[test]
+    fn a_day_after_today_or_not_a_day_is_a_usage_failure() {
+        let (world, lantern, _) = world_with_atlas();
+        entry(&world, "2026-10-09", "wiring", &[&lantern]);
+        let deps = world.deps();
+        let after = Failure::Usage("`2026-10-10` is after today".to_owned());
+        assert_eq!(dream(&deps.read(), "2026-10-10").unwrap_err(), after);
+        assert_eq!(
+            packet(&deps.read(), Job::Hygiene, "lantern", "2026-10-10").unwrap_err(),
+            after
+        );
         assert!(matches!(
-            dream(&deps.read(), Some("someday")),
+            dream(&deps.read(), "someday"),
             Err(Failure::Usage(_))
         ));
     }
 
     #[test]
-    fn the_window_starts_at_the_newest_proposal_of_the_job_or_at_the_day_given() {
+    fn a_packet_is_refused_for_a_job_with_no_reading() {
         let (world, lantern, _) = world_with_atlas();
-        proposal(&world, &[&lantern], "End the relay fact", REJECTED);
-        let deps = world.deps();
-        let JobState::Window { since, until, .. } =
-            hygiene(&dream(&deps.read(), None).unwrap()).clone()
+        entry(&world, "2026-10-01", "lamp-driver", &[&lantern]);
+        let Err(Failure::Refused(text)) =
+            packet(&world.deps().read(), Job::Capture, "lantern", "2026-10-01")
         else {
-            panic!("a proposal opens the window");
+            panic!("a job with no reading has no packet");
         };
-        assert_eq!(
-            (since.to_string(), until.to_string()),
-            ("2026-09-04".to_owned(), "2026-10-09".to_owned())
-        );
-        let JobState::Window { since, .. } =
-            hygiene(&dream(&deps.read(), Some("2026-10-01")).unwrap()).clone()
-        else {
-            panic!("a day opens the window");
-        };
-        assert_eq!(since.to_string(), "2026-10-01");
+        assert_eq!(text, "capture: is not a job this worklog reads for");
     }
 
     #[test]
@@ -347,7 +339,7 @@ mod tests {
         followup(&world, &[&lantern], "open", "");
         followup(&world, &[&lantern], "done", DONE);
         let JobState::Window { units, .. } =
-            hygiene(&dream(&world.deps().read(), Some("2026-10-01")).unwrap()).clone()
+            hygiene(&dream(&world.deps().read(), "2026-10-01").unwrap()).clone()
         else {
             panic!("a window");
         };
@@ -387,13 +379,7 @@ mod tests {
         proposal(&world, &[&lantern], "Reword the old pin", &about(&old));
         proposal(&world, &[&atlas], "Merge the two maps", "");
 
-        let found = packet(
-            &world.deps().read(),
-            Job::Hygiene,
-            "lantern",
-            Some("2026-10-01"),
-        )
-        .unwrap();
+        let found = packet(&world.deps().read(), Job::Hygiene, "lantern", "2026-10-01").unwrap();
         let ids = |rows: &[Row]| {
             rows.iter()
                 .map(|row| row.document.clone())
@@ -456,8 +442,7 @@ mod tests {
         let (world, lantern, _) = world_with_atlas();
         entry(&world, "2026-10-01", "lamp-driver", &[&lantern]);
         let deps = world.deps();
-        let Err(Failure::Refused(text)) =
-            packet(&deps.read(), Job::Hygiene, "atlas", Some("2026-10-01"))
+        let Err(Failure::Refused(text)) = packet(&deps.read(), Job::Hygiene, "atlas", "2026-10-01")
         else {
             panic!("atlas has no entry in the window");
         };

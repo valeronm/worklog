@@ -310,11 +310,11 @@ writes what it finds as proposals. It runs when the user asks for one, and
 it changes no document but the proposals it makes: a pass is one reading,
 and the user weighs what it found.
 
-`worklog dream` lists the jobs, and for each the days it covers and its
-units. `worklog dream hygiene <unit>` prints one unit's packet: the entries
-of those days, what is filed on the topic, and the proposals already made
-about any of it. A job that has no proposal yet needs `--since <date>`.
-Units are independent, so each can go to a subagent.
+`worklog dream --since <date>` lists the jobs, and for each the days it
+covers and its units. `worklog dream hygiene <unit> --since <date>` prints
+one unit's packet: the entries of those days, what is filed on the topic,
+and the proposals already made about any of it. Units are independent, so
+each can go to a subagent.
 
 The `hygiene` job looks for a document the packet's entries left untrue,
 done or built, and for two documents stating one thing. Open what a

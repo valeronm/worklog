@@ -745,9 +745,6 @@ mod tests {
         let (world, lantern) = world();
         entry(&world, "2026-10-08", "wiring", &[&lantern]);
         fact(&world, &lantern, "relay", "");
-        let read = |since| dream::dream(&world.deps().read(), since).unwrap();
-        let before = read(None);
-        proposal(&world, &[&lantern], "s", "");
         let unit = json!({
             "topic": addressed(&lantern, "lantern"),
             "entry_count": 1,
@@ -755,30 +752,23 @@ mod tests {
             "idea_count": 0,
             "followup_count": 0,
         });
-        let window = |since: &str| {
-            json!({
-                "job": "hygiene",
-                "state": {"type": "window", "since": since, "until": "2026-10-09", "units": [unit]},
-            })
-        };
         let unbuilt = |job: &str| json!({"job": job, "state": {"type": "not_built"}});
-        let jobs = |hygiene: Value| {
-            json!([
-                hygiene,
-                unbuilt("capture"),
-                unbuilt("feedback"),
-                unbuilt("synthesis")
-            ])
-        };
-        let none = json!({"job": "hygiene", "state": {"type": "no_window"}});
-        vec![
-            (before, json!({"jobs": jobs(none)})),
-            (
-                read(Some("2026-10-01")),
-                json!({"jobs": jobs(window("2026-10-01"))}),
-            ),
-            (read(None), json!({"jobs": jobs(window("2026-09-04"))})),
-        ]
+        let expected = json!({"jobs": [
+            {
+                "job": "hygiene",
+                "state": {
+                    "type": "window",
+                    "since": "2026-10-01",
+                    "until": "2026-10-09",
+                    "units": [unit],
+                },
+            },
+            unbuilt("capture"),
+            unbuilt("feedback"),
+            unbuilt("synthesis"),
+        ]});
+        let found = dream::dream(&world.deps().read(), "2026-10-01").unwrap();
+        vec![(found, expected)]
     }
 
     fn packets() -> Vec<(Packet, Value)> {
@@ -815,7 +805,7 @@ mod tests {
             &world.deps().read(),
             worklog_schema::Job::Hygiene,
             "lantern",
-            Some("2026-10-01"),
+            "2026-10-01",
         )
         .unwrap();
         vec![(found, expected)]
