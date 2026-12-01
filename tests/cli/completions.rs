@@ -361,7 +361,7 @@ const SOURCED: [(&str, &[&str], Source); 37] = [
 
 const REASONS: &str = "retired\ttopic\nmerged\ttopic, entry\nfalse\tfact\nmoved\tfact\n\
                        superseded\tfact\nbuilt\tidea\nabandoned\tidea\nremoved\tentry, claim\n\
-                       done\tfollowup\ndropped\tfollowup\n";
+                       done\tfollowup\ndropped\tfollowup\naccepted\tproposal\nrejected\tproposal\n";
 
 #[test]
 fn each_argument_is_completed_from_the_list_its_command_takes_and_a_tab_writes_nothing() {

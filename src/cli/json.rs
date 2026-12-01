@@ -361,7 +361,7 @@ mod tests {
         assert_eq!(value(printed(&kind)), json!("gadget"));
         assert_eq!(
             value(printed(&KindOf::ALL)),
-            json!(["topic", "fact", "entry", "followup", "claim"])
+            json!(["topic", "fact", "entry", "followup", "proposal", "claim"])
         );
         let directory = Directory::on_host("/home/desk/projects/lantern", Some("/home/desk"));
         assert_eq!(

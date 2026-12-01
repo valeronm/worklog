@@ -63,7 +63,7 @@ pub fn displayed(content: &Content, topic: Option<&Name>) -> Option<String> {
         Content::Topic(topic) => Some(topic.name.to_string()),
         Content::Fact(fact) => topic.map(|topic| format!("{topic}/{}", fact.name)),
         Content::Entry(entry) => Some(format!("{}-{}", entry.date, entry.name)),
-        Content::Followup(_) | Content::Claim(_) => None,
+        Content::Followup(_) | Content::Proposal(_) | Content::Claim(_) => None,
     }
 }
 

@@ -140,6 +140,7 @@ pub(crate) fn filed_on(content: &Content) -> &[DocumentId] {
         Content::Fact(fact) => core::slice::from_ref(&fact.topic),
         Content::Entry(entry) => &entry.topics,
         Content::Followup(followup) => &followup.topics,
+        Content::Proposal(proposal) => &proposal.topics,
         Content::Claim(claim) => core::slice::from_ref(&claim.topic),
     }
 }
@@ -148,7 +149,7 @@ pub(crate) fn labeling_topic(content: &Content) -> Option<&DocumentId> {
     match content {
         Content::Fact(fact) => Some(&fact.topic),
         Content::Claim(claim) => Some(&claim.topic),
-        Content::Topic(_) | Content::Entry(_) | Content::Followup(_) => None,
+        Content::Topic(_) | Content::Entry(_) | Content::Followup(_) | Content::Proposal(_) => None,
     }
 }
 

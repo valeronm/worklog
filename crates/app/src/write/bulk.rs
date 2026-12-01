@@ -103,7 +103,7 @@ enum Filing {
 fn filing(target: &Open, from: &DocumentId, to: &DocumentId) -> Filing {
     let content = &target.record.content;
     let filed_under = match content {
-        Content::Fact(_) | Content::Entry(_) | Content::Followup(_) => {
+        Content::Fact(_) | Content::Entry(_) | Content::Followup(_) | Content::Proposal(_) => {
             (content.kind()).key_where(|reference| reference.role == Role::Filed)
         }
         Content::Topic(_) | Content::Claim(_) => None,

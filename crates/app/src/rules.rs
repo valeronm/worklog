@@ -91,7 +91,7 @@ pub(crate) fn stale_link(
 // An entry's links cite what was true on its day, and a claim holds none.
 pub(crate) fn links_are_checked(kind: KindOf) -> bool {
     match kind {
-        KindOf::Topic | KindOf::Fact | KindOf::Followup => true,
+        KindOf::Topic | KindOf::Fact | KindOf::Followup | KindOf::Proposal => true,
         KindOf::Entry | KindOf::Claim => false,
     }
 }

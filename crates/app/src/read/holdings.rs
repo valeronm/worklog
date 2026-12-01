@@ -283,6 +283,7 @@ mod tests {
                 ("idea", 1, 0),
                 ("entry", 1, 0),
                 ("followup", 1, 0),
+                ("proposal", 0, 0),
                 ("claim", 1, 0),
             ]
         );
@@ -294,6 +295,7 @@ mod tests {
                 ("idea", 1, 0),
                 ("entry", 1, 0),
                 ("followup", 1, 0),
+                ("proposal", 0, 0),
                 ("claim", 1, 0),
             ]
         );

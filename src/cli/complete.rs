@@ -408,6 +408,8 @@ mod tests {
                 ("removed", "entry, claim"),
                 ("done", "followup"),
                 ("dropped", "followup"),
+                ("accepted", "proposal"),
+                ("rejected", "proposal"),
             ])
         );
         assert_eq!(
