@@ -72,7 +72,7 @@ impl Fits {
 /// is reported whatever its document. A kind this worklog does not know is one notice under
 /// the kind's word, counting its documents, whose heads are not checked. A claim of this
 /// host's machine whose directory this host's home would fold is a notice; a host with no
-/// machine topic or no home has none.
+/// machine topic or no home has none. An open proposal about an ended document is a notice.
 pub fn check(deps: &ReadDeps) -> Result<Check, Failure> {
     // A reading that trusts what the host remembers of the store answers for a file
     // rewritten in place.
@@ -132,6 +132,9 @@ fn found(lookup: &Lookup, here: Option<&Here>) -> Result<(Reported, Reported), F
             if let Some(what) = here.and_then(|here| unfolded(&record.content, here)) {
                 notices.insert((id.clone(), what));
             }
+            if let Some(what) = moot(lookup, &mut fits, &record.content)? {
+                notices.insert((id.clone(), what));
+            }
             if links_are_checked(record.content.kind()) {
                 let stale = links(lookup, &mut fits, head)?;
                 notices.extend(stale.into_iter().map(|what| (id.clone(), what)));
@@ -147,6 +150,19 @@ fn found(lookup: &Lookup, here: Option<&Here>) -> Result<(Reported, Reported), F
 fn sorted(mut findings: Vec<Finding>) -> Vec<Finding> {
     findings.sort_by(|a, b| (&a.label, &a.what).cmp(&(&b.label, &b.what)));
     findings
+}
+
+fn moot(lookup: &Lookup, fits: &mut Fits, content: &Content) -> Result<Option<String>, Failure> {
+    let Content::Proposal(proposal) = content else {
+        return Ok(None);
+    };
+    let Some(about) = &proposal.about else {
+        return Ok(None);
+    };
+    Ok(match fits.of(lookup, about, None, true)? {
+        Some(Misfit::Ended) => Some(format!("about: {}", unfit(lookup, about, Misfit::Ended)?)),
+        _ => None,
+    })
 }
 
 fn unfolded(content: &Content, (machine, home): &Here) -> Option<String> {
@@ -264,8 +280,8 @@ mod tests {
     use crate::save::save;
     use crate::show::{Linked, Shown, show};
     use crate::testing::{
-        ENDED, ENDED_FACT, World, claim_fields, entry, fact, fact_fields, followup, fork, head,
-        list, refused, to, to_ended, topic, topic_fields, world, world_with_atlas,
+        ENDED, ENDED_FACT, REJECTED, World, claim_fields, entry, fact, fact_fields, followup, fork,
+        head, list, proposal, refused, to, to_ended, topic, topic_fields, world, world_with_atlas,
     };
     use crate::{amend, draft, fork as forks};
     use worklog_domain::id::{DocumentId, VersionId};
@@ -1220,5 +1236,36 @@ mod tests {
             text.contains("atlas: part_of: would make atlas part of itself"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn an_open_proposal_about_an_ended_document_is_a_notice() {
+        let (world, lantern) = world();
+        let gone = fact(&world, &lantern, "relay", ENDED_FACT);
+        let live = fact(&world, &lantern, "fuse", "");
+        let moot = proposal(
+            &world,
+            &[&lantern],
+            "End the relay fact",
+            &format!("about = \"{gone}\"\n"),
+        );
+        proposal(
+            &world,
+            &[&lantern],
+            "Confirm the fuse fact",
+            &format!("about = \"{live}\"\n"),
+        );
+        proposal(
+            &world,
+            &[&lantern],
+            "Reword the relay fact",
+            &format!("about = \"{gone}\"\n{REJECTED}"),
+        );
+        let found = check(&world.deps().read()).unwrap();
+        assert_eq!(found.problems, []);
+        let notices: Vec<_> = (found.notices.iter())
+            .map(|notice| (notice.document.clone(), notice.what.as_str()))
+            .collect();
+        assert_eq!(notices, [(Some(moot), "about: lantern/relay is ended")]);
     }
 }

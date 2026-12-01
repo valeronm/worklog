@@ -1404,6 +1404,7 @@ mod tests {
                 "about": null,
             }],
             "open_count": 1,
+            "proposal_count": 0,
             "forks": [],
             "draft_count": 0,
             "machine_needs_summary": false,

@@ -203,6 +203,12 @@ impl Page {
                 counted(context.open_count, "open followup", "open followups")
             ));
         }
+        if context.proposal_count > 0 {
+            counts.push(format!(
+                "{} to triage — `worklog proposals`\n",
+                counted(context.proposal_count, "proposal", "proposals")
+            ));
+        }
         Page {
             due,
             summary: context.machine_needs_summary.then(|| {
@@ -384,6 +390,7 @@ mod tests {
             topics,
             due,
             open_count: 0,
+            proposal_count: 0,
             forks: Vec::new(),
             draft_count: 0,
             machine_needs_summary: false,
@@ -898,6 +905,7 @@ mod tests {
             let mut opened = context(crowd(topic_count), overdue(due_count));
             opened.forks = forked(fork_count);
             opened.open_count = usize::MAX;
+            opened.proposal_count = usize::MAX;
             opened.draft_count = usize::MAX;
             opened.machine_needs_summary = true;
             opened.unclaimed = true;
@@ -931,5 +939,26 @@ mod tests {
                 assert_eq!(shown, 0, "{case}");
             }
         }
+    }
+
+    #[test]
+    fn open_proposals_are_one_line_with_the_command_that_lists_them() {
+        let mut opened = context(Vec::new(), Vec::new());
+        opened.proposal_count = 2;
+        assert!(
+            opened
+                .text()
+                .contains("2 proposals to triage — `worklog proposals`\n"),
+            "{}",
+            opened.text()
+        );
+        opened.proposal_count = 1;
+        assert!(
+            opened
+                .text()
+                .contains("1 proposal to triage — `worklog proposals`\n")
+        );
+        opened.proposal_count = 0;
+        assert!(!opened.text().contains("to triage"));
     }
 }
