@@ -166,8 +166,9 @@ fn units(reading: &Reading) -> Result<Vec<Unit>, Failure> {
 /// One unit's reading over the window from `since` to today: the entries of the window that
 /// list the topic, what is filed on the topic itself and not ended, and the job's proposals
 /// filed on the topic about any of those, about the topic or about no one document, ended ones
-/// included. A day is taken as `dream` takes it. Refuses a job with no reading, an address
-/// that is not one topic, and a topic no entry in the window lists.
+/// included. The topic counts as touched, so a followup touching it is due. A day is taken as
+/// `dream` takes it. Refuses a job with no reading, an address that is not one topic, and a
+/// topic no entry in the window lists.
 pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Packet, Failure> {
     let reading = Reading::of(deps, since)?;
     if !is_built(job) {
@@ -211,13 +212,7 @@ pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Pack
 
     let documents = held(KindOf::Followup, false)?;
     let open = shown(&reading.topics, &documents, false);
-    let followups = followup_rows(
-        &reading.lookup,
-        &reading.topics,
-        open,
-        reading.today,
-        &BTreeSet::new(),
-    )?;
+    let followups = followup_rows(&reading.lookup, &reading.topics, open, reading.today, &own)?;
 
     let listed: BTreeSet<&DocumentId> = (entries.iter().map(|entry| &entry.row.document))
         .chain(facts.iter().chain(&ideas).map(|fact| &fact.row.document))
@@ -458,6 +453,38 @@ mod tests {
             (rejected.row.ended.as_deref(), rejected.note.as_deref()),
             (Some("rejected"), Some("n"))
         );
+    }
+
+    #[test]
+    fn a_packet_counts_its_own_topic_as_touched() {
+        let (world, lantern, atlas) = world_with_atlas();
+        entry(&world, "2026-10-01", "lamp-driver", &[&lantern]);
+        let own = followup(
+            &world,
+            &[&lantern],
+            "On the lamp",
+            &format!("touching = \"{lantern}\"\n"),
+        );
+        let other = followup(
+            &world,
+            &[&lantern, &atlas],
+            "On the map",
+            &format!("touching = \"{atlas}\"\n"),
+        );
+        let later = followup(
+            &world,
+            &[&lantern],
+            "Later",
+            "look_again = 2026-11-01\nwhy = \"after the shipment\"\n",
+        );
+        let found = packet(&world.deps().read(), Job::Hygiene, "lantern", "2026-10-01").unwrap();
+        let mut due: Vec<_> = (found.followups.iter())
+            .map(|open| (open.row.document.clone(), open.due))
+            .collect();
+        due.sort();
+        let mut expected = vec![(own, true), (other, false), (later, false)];
+        expected.sort();
+        assert_eq!(due, expected);
     }
 
     #[test]
