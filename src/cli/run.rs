@@ -16,8 +16,8 @@ use worklog_app::proposal::NewProposal;
 use worklog_app::search::Query;
 use worklog_app::show::Linkers;
 use worklog_app::{
-    Deps, Failure, ReadDeps, activity, amend, bulk, check, claim, context, draft, followup, fork,
-    list, proposal, save, search, show, usage,
+    Deps, Failure, ReadDeps, activity, amend, bulk, check, claim, context, draft, dream, followup,
+    fork, list, proposal, save, search, show, usage,
 };
 use worklog_domain::usage::Agent;
 use worklog_schema::{Category, Date, KindOf, Reason};
@@ -335,6 +335,13 @@ fn read(
             output(&activity::activity(deps, topic.as_deref(), *year)?, json)
         }
         ReadCommand::Check => output(&check::check(deps)?, json),
+        ReadCommand::Dream { job, unit, since } => match (job, unit) {
+            (Some(job), Some(unit)) => output(
+                &dream::packet(deps, job.job(), unit, since.as_deref())?,
+                json,
+            ),
+            _ => output(&dream::dream(deps, since.as_deref())?, json),
+        },
         ReadCommand::Usage {
             machine,
             since,
@@ -581,6 +588,35 @@ mod tests {
             Err(Failure::Refused(text)) => text,
             other => panic!("expected a refusal, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn dream_prints_the_index_and_a_unit_s_packet_and_refuses_a_job_with_no_window() {
+        let fixture = Fixture::new();
+        entry(&fixture.world, "2026-10-08", "wiring", &[&fixture.lantern]);
+        assert_eq!(
+            refused(fixture.run(&["dream", "hygiene", "lantern"])),
+            "hygiene: has no proposal to start from; give --since <day>"
+        );
+        let index = fixture.text(&["dream", "--since", "2026-10-01"]);
+        assert!(
+            index.starts_with("hygiene  2026-10-01 to 2026-10-09\n"),
+            "{index}"
+        );
+        assert!(index.contains("`worklog dream hygiene lantern`"), "{index}");
+        let packet = fixture.text(&["dream", "hygiene", "lantern", "--since", "2026-10-01"]);
+        assert!(packet.contains("\nentries\n2026-10-08  "), "{packet}");
+    }
+
+    #[test]
+    fn dream_names_a_job_only_with_its_unit() {
+        let Err(error) = Cli::parsed([NAME, "dream", "hygiene"]) else {
+            panic!("a job with no unit parsed");
+        };
+        assert_eq!(
+            error.kind(),
+            clap::error::ErrorKind::MissingRequiredArgument
+        );
     }
 
     #[test]

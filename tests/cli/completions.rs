@@ -279,7 +279,7 @@ enum Source {
     Triggers,
 }
 
-const SOURCED: [(&str, &[&str], Source); 40] = [
+const SOURCED: [(&str, &[&str], Source); 41] = [
     (
         "new followup topics",
         &["new", "followup", "--topics", ""],
@@ -347,6 +347,7 @@ const SOURCED: [(&str, &[&str], Source); 40] = [
         Source::Topics,
     ),
     ("activity topic", &["activity", ""], Source::Topics),
+    ("dream unit", &["dream", "hygiene", ""], Source::Topics),
     (
         "usage machine",
         &["usage", "--machine", ""],

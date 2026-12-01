@@ -528,6 +528,7 @@ mod tests {
                 "log machine",
                 "search topic",
                 "activity topic",
+                "dream unit",
                 "usage machine",
                 "topics topic",
                 "facts topic",

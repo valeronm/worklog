@@ -498,6 +498,17 @@ pub enum ReadCommand {
     },
     /// Every rule the store has to keep; exit 1 when one is broken
     Check,
+    /// What a dream pass should read: each job's window and units, or one unit's packet
+    Dream {
+        #[arg(value_enum, requires = "unit")]
+        job: Option<JobArg>,
+        /// A unit the index lists for the job
+        #[arg(add = complete::topics())]
+        unit: Option<String>,
+        /// Start every window on this day, `YYYY-MM-DD`
+        #[arg(long)]
+        since: Option<String>,
+    },
     /// How often each command was run, on this machine and on every machine that syncs here
     Usage {
         /// Only what this machine topic ran

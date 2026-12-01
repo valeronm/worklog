@@ -47,6 +47,7 @@ mod tests {
     use worklog_app::context::Context;
     use worklog_app::draft::ShownDraft;
     use worklog_app::drafts::DraftRow;
+    use worklog_app::dream::{Dream, Packet};
     use worklog_app::followup::{Made, NewFollowup, TriggerArg};
     use worklog_app::list::{ClaimRow, EntryRow, FactRow, ForkRow, TopicRow};
     use worklog_app::machines::PLACEHOLDER;
@@ -60,7 +61,7 @@ mod tests {
     use worklog_app::upgrade::{Checked, Upgrade};
     use worklog_app::usage::MachineUsage;
     use worklog_app::{
-        DraftRef, FollowupRow, ProposalRow, Written, amend, bulk, check, context, draft,
+        DraftRef, FollowupRow, ProposalRow, Written, amend, bulk, check, context, draft, dream,
         followup as followups, list, search, setup, show, upgrade, usage,
     };
     use worklog_domain::id::{DocumentId, VersionId};
@@ -156,6 +157,8 @@ mod tests {
             followup_rows,
         a_proposal_row_holds_its_job_what_it_is_about_and_the_note_it_ended_with:
             Vec<ProposalRow> = proposal_rows,
+        a_dream_holds_each_job_s_state_by_type_and_a_window_s_units: Dream = dreams,
+        a_packet_holds_its_window_and_the_five_lists: Packet = packets,
         a_claim_row_holds_null_for_a_claim_on_no_directory: Vec<ClaimRow> = claims,
         a_fork_row_holds_its_heads_and_null_for_a_row_no_head_reads_as: Vec<ForkRow> = forks,
         a_hit_holds_its_row_and_the_lines_that_matched: Vec<Hit> = hits,
@@ -732,6 +735,90 @@ mod tests {
         }
         let listed = list::proposals(&world.deps().read(), None, None, true).unwrap();
         vec![(listed, Value::Array(rows))]
+    }
+
+    fn addressed(id: &DocumentId, label: &str) -> Value {
+        json!({"document": id, "label": label, "ended": null, "address": label})
+    }
+
+    fn dreams() -> Vec<(Dream, Value)> {
+        let (world, lantern) = world();
+        entry(&world, "2026-10-08", "wiring", &[&lantern]);
+        fact(&world, &lantern, "relay", "");
+        let read = |since| dream::dream(&world.deps().read(), since).unwrap();
+        let before = read(None);
+        proposal(&world, &[&lantern], "s", "");
+        let unit = json!({
+            "topic": addressed(&lantern, "lantern"),
+            "entry_count": 1,
+            "fact_count": 1,
+            "idea_count": 0,
+            "followup_count": 0,
+        });
+        let window = |since: &str| {
+            json!({
+                "job": "hygiene",
+                "state": {"type": "window", "since": since, "until": "2026-10-09", "units": [unit]},
+            })
+        };
+        let unbuilt = |job: &str| json!({"job": job, "state": {"type": "not_built"}});
+        let jobs = |hygiene: Value| {
+            json!([
+                hygiene,
+                unbuilt("capture"),
+                unbuilt("feedback"),
+                unbuilt("synthesis")
+            ])
+        };
+        let none = json!({"job": "hygiene", "state": {"type": "no_window"}});
+        vec![
+            (before, json!({"jobs": jobs(none)})),
+            (
+                read(Some("2026-10-01")),
+                json!({"jobs": jobs(window("2026-10-01"))}),
+            ),
+            (read(None), json!({"jobs": jobs(window("2026-09-04"))})),
+        ]
+    }
+
+    fn packets() -> Vec<(Packet, Value)> {
+        let (world, lantern) = world();
+        let wiring = entry(&world, "2026-10-08", "wiring", &[&lantern]);
+        let relay = fact(&world, &lantern, "relay", "");
+        let open = proposal(&world, &[&lantern], "s", &format!("about = \"{relay}\"\n"));
+        let on = [to(&lantern, "lantern")];
+        let expected = json!({
+            "job": "hygiene",
+            "topic": addressed(&lantern, "lantern"),
+            "since": "2026-10-01",
+            "until": "2026-10-09",
+            "entries": [{
+                "row": row(&wiring, "entry", "2026-10-08-wiring", &on),
+                "date": "2026-10-08",
+            }],
+            "facts": [{
+                "row": row(&relay, "fact", "lantern/relay", &on),
+                "created": "2026-09-04",
+                "confirmed": "2026-09-04",
+            }],
+            "ideas": [],
+            "followups": [],
+            "proposals": [{
+                "row": row(&open, "proposal", open.short(), &on),
+                "created": "2026-09-04",
+                "job": "hygiene",
+                "about": to(&relay, "lantern/relay"),
+                "note": null,
+            }],
+        });
+        let found = dream::packet(
+            &world.deps().read(),
+            worklog_schema::Job::Hygiene,
+            "lantern",
+            Some("2026-10-01"),
+        )
+        .unwrap();
+        vec![(found, expected)]
     }
 
     fn followup_rows() -> Vec<(Vec<FollowupRow>, Value)> {

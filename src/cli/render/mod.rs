@@ -5,6 +5,7 @@ mod activity;
 mod check;
 mod context;
 mod documents;
+mod dream;
 mod listings;
 mod search;
 #[cfg(test)]
