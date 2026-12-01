@@ -26,10 +26,11 @@ A command takes a document by its name as above, by a name it had before
 a rename, or by the start of its id, which every listing prints.
 
 A session opens with `worklog context`: what is due now, any forked
-document among what it loads, how many drafts and followups are open, then
-each topic the session loads: the topics claimed for its directory, the
-machine's topic, the topics those are part of or use, and a part of the
-machine's topic whose other wholes all load. A topic comes
+document among what it loads, how many drafts and followups are open, how
+many proposals wait for a triage, then each topic the session loads: the
+topics claimed for its directory, the machine's topic, the topics those
+are part of or use, and a part of the machine's topic whose other wholes
+all load. A topic comes
 with its summary, its facts and ideas by name or, where the names would
 not fit, by count, and its parts as counts of what is filed on them. A
 long opener leaves topics out and says so; `worklog context --json`
@@ -139,9 +140,9 @@ draft of its document is open.
   old name keeps working in commands and links.
 - `worklog move <from> <to> <targets…>` files facts, ideas, entries,
   followups and proposals under the topic `<to>` where they were under
-  `<from>`,
-  all of them or none. A target already under `<to>` is left as it is and
-  noted, so a move that a store problem stopped is run again as typed.
+  `<from>`, all of them or none. A target already under `<to>` is left as
+  it is and noted, so a move that a store problem stopped is run again as
+  typed.
 
 `--json` on any command returns the same data structured, without the
 notes. Refusals go to stderr with exit 1; a usage error exits 2.
@@ -324,7 +325,7 @@ hygiene --about <document> --summary "<the change, in one line>"
 --body-file <path>`. The body holds the change in full and the evidence
 for it, with the entry that shows it linked. A finding a proposal in the
 packet already covers is raised again only with evidence that proposal did
-not have, and it links the earlier one: a rejected proposal's note says
+not have, and it links the earlier one: a rejected proposal's note holds
 why it was turned down.
 
 Read every unit of a job before the pass ends, since the next pass starts
@@ -517,10 +518,10 @@ documents hold, a topic made part of itself, a file that does not read. A
 notice never changes the exit code: a link from a topic, a fact, a
 followup or a proposal that leads nowhere or to an ended document, which
 means the linking document has gone stale; an open proposal about an
-ended document; a
-version a newer binary wrote; documents of a kind this binary does not
-know; a claim whose directory is under the home directory and not stored
-that way. An entry's links are citations and are not checked.
+ended document; a version a newer binary wrote; documents of a kind this
+binary does not know; a claim whose directory is under the home directory
+and not stored that way. An entry's links are citations and are not
+checked.
 
 A notice that a document links an ended one is a question about the
 linking document. Read the document whole, with the target and what
