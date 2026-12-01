@@ -174,7 +174,12 @@ mod tests {
                 "The relay pin is fixed",
                 "2026-09-04",
             )],
-            ideas: Vec::new(),
+            ideas: vec![fact(
+                &atlas(),
+                "lantern/dimmer",
+                "A dimmer on the second channel",
+                "2026-09-10",
+            )],
             followups: vec![followup("Paint the case", None, false)],
             proposals: vec![ProposalRow {
                 row: rejected,
@@ -189,6 +194,7 @@ mod tests {
             "hygiene  lantern  2026-10-01 to 2026-10-09\n\
              \nentries\n2026-10-01  7f3a91c0  2026-10-01-lamp-driver  Wired the lamp driver\n\
              \nfacts\n2026-09-04  a71a5000  lantern/relay  The relay pin is fixed\n\
+             \nideas\n2026-09-10  a71a5000  lantern/dimmer  A dimmer on the second channel\n\
              \nfollowups\nno trigger  7f3a91c0  Paint the case\n\
              \nproposals\nhygiene  11111111  End the relay fact  about lantern/relay  \
              ended rejected  the relay is still fitted\n"

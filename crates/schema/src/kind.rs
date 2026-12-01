@@ -610,7 +610,8 @@ impl Record {
         .done()
     }
 
-    /// Refuses a second ending, a reason of another kind, and an empty note for any reason but done and accepted.
+    /// Refuses a second ending, a reason of another kind, and an empty note for any reason but
+    /// done and accepted.
     pub fn end(self, ending: Ending) -> Result<Record, SchemaError> {
         if self.ending.is_some() {
             return Err(SchemaError::Ended);

@@ -55,8 +55,7 @@ impl Address {
     }
 }
 
-/// A fact's address needs its topic's name, and a followup and a claim
-/// have none.
+/// A fact's address needs its topic's name, and a followup, a proposal and a claim have none.
 #[must_use]
 pub fn displayed(content: &Content, topic: Option<&Name>) -> Option<String> {
     match content {

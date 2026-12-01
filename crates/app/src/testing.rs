@@ -237,16 +237,29 @@ pub fn followup(world: &World, topics: &[&DocumentId], summary: &str, rest: &str
     )
 }
 
-/// `rest` is written between `job` and `summary`, so it may hold `about`.
+/// A `hygiene` proposal created on 2026-09-04; `rest` is as `proposal_by` takes it.
 pub fn proposal(world: &World, topics: &[&DocumentId], summary: &str, rest: &str) -> DocumentId {
-    let (about, ending) = match rest.split_once("ended") {
-        Some((about, ending)) => (about.to_owned(), format!("ended{ending}")),
+    proposal_by(world, topics, "hygiene", "2026-09-04", summary, rest)
+}
+
+/// `rest` is written between `job` and `summary`, so it may hold `about`, and its ending from
+/// `ended =` on after the summary.
+pub fn proposal_by(
+    world: &World,
+    topics: &[&DocumentId],
+    job: &str,
+    created: &str,
+    summary: &str,
+    rest: &str,
+) -> DocumentId {
+    let (about, ending) = match rest.split_once("ended =") {
+        Some((about, ending)) => (about.to_owned(), format!("ended ={ending}")),
         None => (rest.to_owned(), String::new()),
     };
     world.put(
         "proposal",
         &format!(
-            "created = 2026-09-04\n{}job = \"hygiene\"\n{about}summary = \"{summary}\"\n{ending}",
+            "created = {created}\n{}job = \"{job}\"\n{about}summary = \"{summary}\"\n{ending}",
             list("topics", topics)
         ),
         "\n",

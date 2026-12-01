@@ -384,7 +384,7 @@ mod tests {
     use crate::rows::TriggerShown;
     use crate::testing::{
         ENDED, ENDED_FACT, REJECTED, World, claim_fields, entry, fact, fact_fields, followup, head,
-        labels, part_of, proposal, referred, refused, to, topic, topic_fields, world,
+        labels, part_of, proposal, proposal_by, referred, refused, to, topic, topic_fields, world,
         world_with_atlas, written_at,
     };
     use alloc::borrow::ToOwned;
@@ -413,10 +413,33 @@ mod tests {
     #[test]
     fn proposals_are_listed_oldest_first_by_topic_and_job_with_the_ended_ones_on_request() {
         let (world, lantern, atlas) = world_with_atlas();
+        let phone = topic(&world, "phone", &part_of(&[&lantern]));
         let relay = fact(&world, &lantern, "relay", "");
         let about = format!("about = \"{relay}\"\n");
-        let open = proposal(&world, &[&lantern], "End the relay fact", &about);
-        let other = proposal(&world, &[&atlas], "Merge the two maps", "");
+        let late = proposal_by(
+            &world,
+            &[&lantern],
+            "hygiene",
+            "2026-10-02",
+            "End the relay fact",
+            &about,
+        );
+        let early = proposal_by(
+            &world,
+            &[&atlas],
+            "capture",
+            "2026-09-20",
+            "Merge the two maps",
+            "",
+        );
+        let on_part = proposal_by(
+            &world,
+            &[&phone],
+            "hygiene",
+            "2026-09-25",
+            "Paint the case",
+            "",
+        );
         let refused = proposal(&world, &[&lantern], "Drop the fuse idea", REJECTED);
         let deps = world.deps();
         let ids = |rows: Vec<ProposalRow>| -> Vec<DocumentId> {
@@ -424,18 +447,25 @@ mod tests {
         };
 
         let all = proposals(&deps.read(), None, None, false).unwrap();
-        assert_eq!(all[0].about, Some(to(&relay, "lantern/relay")));
-        assert_eq!((all[0].job, all[0].note.clone()), (Job::Hygiene, None));
-        let mut expected = vec![open.clone(), other.clone()];
-        expected.sort_by(|a, b| a.short().cmp(b.short()));
-        assert_eq!(ids(all), expected);
+        let shown = all.iter().find(|row| row.row.document == late).unwrap();
+        assert_eq!(shown.about, Some(to(&relay, "lantern/relay")));
+        assert_eq!((shown.job, shown.note.clone()), (Job::Hygiene, None));
+        assert_eq!(ids(all), [early.clone(), on_part.clone(), late.clone()]);
 
         assert_eq!(
             ids(proposals(&deps.read(), Some("lantern"), None, false).unwrap()),
-            [open]
+            [on_part.clone(), late.clone()]
+        );
+        assert_eq!(
+            ids(proposals(&deps.read(), None, Some(Job::Hygiene), false).unwrap()),
+            [on_part, late]
         );
         assert_eq!(
             ids(proposals(&deps.read(), None, Some(Job::Capture), false).unwrap()),
+            [early]
+        );
+        assert_eq!(
+            ids(proposals(&deps.read(), None, Some(Job::Feedback), false).unwrap()),
             []
         );
         let with_ended = proposals(&deps.read(), Some("lantern"), None, true).unwrap();

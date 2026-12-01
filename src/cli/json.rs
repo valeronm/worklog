@@ -6,9 +6,9 @@
 //! is that word alone. A value that is absent is `null` under its key. An id is written in
 //! full, a version's with its algorithm, a time as RFC 3339 and a date as `YYYY-MM-DD`.
 //!
-//! `Made`, what `new followup` and `new proposal` give, is the one enum with no `type` key: it is the stored
-//! version or the opened draft itself, as the command that only stores or only opens prints
-//! it.
+//! `Made`, what `new followup` and `new proposal` give, is the one enum with no `type` key: it
+//! is the stored version or the opened draft itself, as the command that only stores or only
+//! opens prints it.
 //!
 //! A document's id is under `document`, as a value's own id and as a reference alike, and a
 //! version's id under `version` where the value is that version. A reference to another
@@ -775,6 +775,8 @@ mod tests {
         let (world, lantern) = world();
         let wiring = entry(&world, "2026-10-08", "wiring", &[&lantern]);
         let relay = fact(&world, &lantern, "relay", "");
+        let dimmer = fact(&world, &lantern, "dimmer", "idea = true\n");
+        let bare = followup(&world, &[&lantern], "s", "");
         let open = proposal(&world, &[&lantern], "s", &format!("about = \"{relay}\"\n"));
         let on = [to(&lantern, "lantern")];
         let expected = json!({
@@ -791,8 +793,19 @@ mod tests {
                 "created": "2026-09-04",
                 "confirmed": "2026-09-04",
             }],
-            "ideas": [],
-            "followups": [],
+            "ideas": [{
+                "row": row(&dimmer, "fact", "lantern/dimmer", &on),
+                "created": "2026-09-04",
+                "confirmed": "2026-09-04",
+            }],
+            "followups": [{
+                "row": row(&bare, "followup", bare.short(), &on),
+                "created": "2026-09-04",
+                "trigger": null,
+                "due": false,
+                "entry": null,
+                "about": null,
+            }],
             "proposals": [{
                 "row": row(&open, "proposal", open.short(), &on),
                 "created": "2026-09-04",

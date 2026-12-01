@@ -522,6 +522,7 @@ fn topic_page_scans(size: usize) -> usize {
         fact(&world, &part, "cord", "");
         fact(&world, &part, "dimmer", "idea = true\n");
         followup(&world, &[&part, &lantern], "open", "");
+        proposal(&world, &[&part, &lantern], "End the cord fact", "");
         entry(&world, "2026-10-08", &format!("day-{index}"), &[&part]);
     }
     let world = world.counted();
@@ -531,12 +532,12 @@ fn topic_page_scans(size: usize) -> usize {
         ("?show=parts", "Parts", size),
         ("?show=ideas", "Ideas", size),
         ("?show=followups", "Follow-ups", size),
-        ("?show=proposals", "Proposals", 0),
+        ("?show=proposals", "Proposals", size),
         ("?show=entries", "Entries", size),
     ] {
         let page = respond(&deps, "GET", &format!("/doc/{lantern}{show}"));
         assert_eq!(page.status, 200, "{show}: {}", page.html);
-        let counts = [size, 2 * size, size, size, 0, size];
+        let counts = [size, 2 * size, size, size, size, size];
         has(&page.html, &tabs(&lantern, current, counts));
         assert_eq!(main_of(&page.html).matches("<li>").count(), rows, "{show}");
     }

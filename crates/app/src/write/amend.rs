@@ -486,6 +486,8 @@ mod tests {
         let text = refused(end(&deps, taken.short(), "done", "", None));
         assert!(text.contains("does not end as done"), "{text}");
         end(&deps, taken.short(), "accepted", "", Some("lantern/relay")).unwrap();
+        let ending = record(&world, &taken).ending.expect("an ending");
+        assert_eq!((ending.reason, ending.by), (Reason::Accepted, Some(relay)));
         let text = refused(end(&deps, refused_one.short(), "rejected", "", None));
         assert_eq!(
             text,

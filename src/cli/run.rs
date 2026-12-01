@@ -497,7 +497,7 @@ mod tests {
     use crate::cli::render::{CONTEXT_BYTES, DUE, assert_fits};
     use crate::cli::tests::environment;
     use worklog_app::testing::{
-        World, claim_fields, entry, fact, followup, fork, topic, world_with_atlas,
+        World, claim_fields, entry, fact, followup, fork, proposal_by, topic, world_with_atlas,
     };
     use worklog_domain::id::DocumentId;
     use worklog_domain::ports::Usage as _;
@@ -715,6 +715,28 @@ mod tests {
                  the relay is still fitted\n"
             )
         );
+    }
+
+    #[test]
+    fn proposals_newest_first_lead_with_their_day_and_a_cut_notes_what_it_left_out() {
+        let fixture = Fixture::new();
+        let lantern = [&fixture.lantern];
+        let made = |created, summary| {
+            proposal_by(&fixture.world, &lantern, "hygiene", created, summary, "")
+        };
+        let old = made("2026-10-02", "End the relay fact");
+        let new = made("2026-10-05", "Split the topic");
+        let line = |day: &str, id: &DocumentId, summary: &str| {
+            format!("{day}  hygiene  {}  {summary}\n", id.short())
+        };
+        let newest = line("2026-10-05", &new, "Split the topic");
+        assert_eq!(
+            fixture.text(&["proposals", "--newest"]),
+            newest.clone() + &line("2026-10-02", &old, "End the relay fact")
+        );
+        let cut = fixture.run(&["proposals", "--newest", "-n", "1"]).unwrap();
+        assert_eq!(cut.text, newest);
+        assert_eq!(cut.notes, ["left out: 1 proposal"]);
     }
 
     #[test]
