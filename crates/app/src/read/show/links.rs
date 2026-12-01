@@ -26,6 +26,15 @@ pub struct Linker {
     pub by: Vec<String>,
 }
 
+const LINK: &str = "link";
+
+impl Linker {
+    /// Whether it holds the document's id under a field, and not only in a link.
+    pub(crate) fn refers(&self) -> bool {
+        self.by.iter().any(|way| way != LINK)
+    }
+}
+
 fn linked(lookup: &Lookup, heads: &[&Header]) -> Result<BTreeSet<DocumentId>, Failure> {
     let mut linked = BTreeSet::new();
     for head in heads {
@@ -44,7 +53,7 @@ fn pointing(
 ) -> Vec<String> {
     let mut by = Vec::new();
     if linked.contains(target) {
-        by.push("link".to_owned());
+        by.push(LINK.to_owned());
     }
     let holds =
         |key: &str| (heads.iter()).any(|head| texts(&head.fields, key).contains(&target.as_str()));

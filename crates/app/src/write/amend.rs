@@ -18,7 +18,8 @@ pub struct Ended {
     pub document: DocumentId,
     pub label: String,
     pub version: VersionId,
-    /// The live documents that link the ended one or hold its id, entries left out.
+    /// The live documents that link the ended one or hold its id, those whose links are
+    /// citations left out unless they hold its id.
     pub linked_from: Vec<Linker>,
 }
 
@@ -81,7 +82,7 @@ pub fn end(
     // Read before the version is stored: a read failing after it would report the stored ending
     // as a failure.
     let mut linked_from = linkers(&lookup, &target.id, false)?;
-    linked_from.retain(|linker| links_are_checked(linker.row.kind));
+    linked_from.retain(|linker| links_are_checked(linker.row.kind) || linker.refers());
     let Written {
         document,
         label,
@@ -123,6 +124,7 @@ pub fn reopen(deps: &Deps, address: &str) -> Result<Written, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::proposal::{NewProposal, new_proposal};
     use crate::testing::{
         entry, fact, fact_fields, fork, found, head, proposal, record, refused, topic, world,
     };
@@ -132,7 +134,7 @@ mod tests {
     use worklog_domain::draft::Draft;
     use worklog_domain::ports::Drafts;
     use worklog_schema::address::Found;
-    use worklog_schema::{Content, Name, Reason};
+    use worklog_schema::{Content, Job, Name, Reason};
 
     #[test]
     fn a_renamed_fact_is_found_by_both_names() {
@@ -500,7 +502,7 @@ mod tests {
     }
 
     #[test]
-    fn ending_a_document_lists_the_open_proposal_about_it() {
+    fn ending_a_document_lists_the_open_proposal_about_it_and_not_one_that_only_cites_it() {
         let (world, lantern) = world();
         let relay = fact(&world, &lantern, "relay", "");
         let open = proposal(
@@ -509,6 +511,14 @@ mod tests {
             "End the relay fact",
             &format!("about = \"{relay}\"\n"),
         );
+        let citing = NewProposal {
+            topics: &["lantern"],
+            job: Job::Hygiene,
+            summary: Some("Split the topic"),
+            body: Some("As [[lantern/relay]] shows.\n"),
+            about: None,
+        };
+        new_proposal(&world.deps(), &citing).unwrap();
         let ended = end(&world.deps(), "lantern/relay", "false", "rewired", None).unwrap();
         let linkers: Vec<_> = ended
             .linked_from

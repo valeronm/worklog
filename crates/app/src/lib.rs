@@ -263,7 +263,7 @@ pub struct Written {
     pub label: String,
     pub version: VersionId,
     /// The links no head held that resolve to nothing or to a document that does not read,
-    /// and outside an entry those to an ended document.
+    /// and outside an entry and a proposal those to an ended document.
     pub stale_links: Vec<StaleLink>,
 }
 

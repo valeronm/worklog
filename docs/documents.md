@@ -213,14 +213,15 @@ facts included. A save refuses a new bare link that no topic holds when a
 fact of a topic the document is filed under does, and names the address
 meant; a link a head already holds is not checked again.
 
-`check` reads the links of each topic, fact, followup and proposal that
-is not ended, and gives a notice for one that leads nowhere or to an ended
+`check` reads the links of each topic, fact and followup that is not
+ended, and gives a notice for one that leads nowhere or to an ended
 document. It gives one too for an open proposal about an ended document.
-An entry's links are citations of what was true on its date and are not
-checked. A save notes each link no head held that leads nowhere,
-an entry's too, and outside an entry each one to an ended document. A page
-shows every link to a document that has ended struck through, in an entry
-too.
+An entry's links are citations of what was true on its date, and a
+proposal's of the evidence it was made on, so neither is checked. A save
+notes each link no head held that leads nowhere, an entry's and a
+proposal's too, and from the other kinds each one to an ended document. A
+page shows every link to a document that has ended struck through, in an
+entry too.
 
 A document is linked from each other document that links it or holds
 its id in a field other than the topics it is filed under and its
@@ -229,10 +230,9 @@ and `touching`, a proposal's `about`, and `ended_by`. A fork links what
 its heads that are not ended link, as it is filed where they file it.
 `show` lists those that are not ended, and with `--ended` the rest, and
 counts the entries among them; a document's page lists them all, the
-entries apart.
-An ending notes those that are not ended, the entries left out.
-A topic's page lists none, since its parts and what is filed on it have
-tabs of their own.
+entries apart. An ending notes those that are not ended, leaving out an
+entry or a proposal that only links it. A topic's page lists none, since
+its parts and what is filed on it have tabs of their own.
 
 ## What a session reaches
 

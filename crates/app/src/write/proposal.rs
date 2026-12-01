@@ -73,8 +73,11 @@ pub fn new_proposal(deps: &Deps, what: &NewProposal) -> Result<Made, Partly<Made
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::check::check;
     use crate::heads::read_or_skip;
-    use crate::testing::{World, fact, head, world};
+    use crate::testing::{REJECTED, World, fact, head, proposal, world};
+    use alloc::format;
+    use alloc::string::String;
     use alloc::vec;
     use worklog_domain::id::DocumentId;
     use worklog_domain::ports::DraftsRead;
@@ -148,5 +151,25 @@ mod tests {
         what.summary = None;
         what.body = Some("b");
         assert!(usage(&what).contains("a body is given with a summary"));
+    }
+
+    #[test]
+    fn a_proposal_s_link_to_an_ended_proposal_is_a_citation_and_one_to_nothing_is_noted() {
+        let (world, lantern) = world();
+        let earlier = proposal(&world, &[&lantern], "End the relay fact", REJECTED);
+        let body = format!(
+            "Raised in [[{}]]; see [[lantern/spare]].\n",
+            earlier.short()
+        );
+        let mut what = plain(&["lantern"], "End the relay fact");
+        what.body = Some(&body);
+        let Ok(Made::Written(written)) = new_proposal(&world.deps(), &what) else {
+            panic!("a proposal with a summary is stored");
+        };
+        let noted: Vec<String> = (written.stale_links.iter())
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(noted, ["link lantern/spare: resolves to nothing"]);
+        assert_eq!(check(&world.deps().read()).unwrap().notices, []);
     }
 }

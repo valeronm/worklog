@@ -88,11 +88,12 @@ pub(crate) fn stale_link(
     Ok(Some(StaleLink::new(text, unfit)))
 }
 
-// An entry's links cite what was true on its day, and a claim holds none.
+// An entry's links cite what was true on its day, a proposal's the evidence it was made on,
+// and a claim holds none.
 pub(crate) fn links_are_checked(kind: KindOf) -> bool {
     match kind {
-        KindOf::Topic | KindOf::Fact | KindOf::Followup | KindOf::Proposal => true,
-        KindOf::Entry | KindOf::Claim => false,
+        KindOf::Topic | KindOf::Fact | KindOf::Followup => true,
+        KindOf::Entry | KindOf::Proposal | KindOf::Claim => false,
     }
 }
 
