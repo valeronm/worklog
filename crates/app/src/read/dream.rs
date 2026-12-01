@@ -12,8 +12,8 @@ use crate::index::Topics;
 use crate::list::{EntryRow, FactRow};
 use crate::lookup::{Lookup, Names};
 use crate::rows::{
-    Addressed, Filings, FollowupRow, ProposalRow, by_label, followup_rows, members, proposal_rows,
-    shown,
+    Addressed, Filings, FollowupRow, ProposalRow, by_label, followup_rows, is_idea, members,
+    proposal_rows, shown,
 };
 use crate::{Failure, ReadDeps, day_given};
 use worklog_domain::id::DocumentId;
@@ -165,9 +165,9 @@ fn units(reading: &Reading) -> Result<Vec<Unit>, Failure> {
 
 /// One unit's reading over the window from `since` to today: the entries of the window that
 /// list the topic, what is filed on the topic itself and not ended, and the job's proposals
-/// about any of it or about no one document, ended ones included. A day is taken as `dream`
-/// takes it. Refuses a job with no reading, an address that is not one topic, and a topic no
-/// entry in the window lists.
+/// filed on the topic about any of those, about the topic or about no one document, ended ones
+/// included. A day is taken as `dream` takes it. Refuses a job with no reading, an address
+/// that is not one topic, and a topic no entry in the window lists.
 pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Packet, Failure> {
     let reading = Reading::of(deps, since)?;
     if !is_built(job) {
@@ -191,6 +191,7 @@ pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Pack
     let (mut facts, mut ideas) = (Vec::new(), Vec::new());
     let documents = held(KindOf::Fact, false)?;
     for found in shown(&reading.topics, &documents, false) {
+        let idea = is_idea(&found.record.content);
         let Content::Fact(fact) = found.record.content else {
             continue;
         };
@@ -199,7 +200,7 @@ pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Pack
             created: fact.created,
             confirmed: fact.confirmed,
         };
-        if fact.idea {
+        if idea {
             ideas.push(row);
         } else {
             facts.push(row);
@@ -218,8 +219,10 @@ pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Pack
         &BTreeSet::new(),
     )?;
 
-    let listed: BTreeSet<&DocumentId> = (facts.iter().chain(&ideas).map(|fact| &fact.row.document))
+    let listed: BTreeSet<&DocumentId> = (entries.iter().map(|entry| &entry.row.document))
+        .chain(facts.iter().chain(&ideas).map(|fact| &fact.row.document))
         .chain(followups.iter().map(|followup| &followup.row.document))
+        .chain([&topic])
         .collect();
     let documents = held(KindOf::Proposal, true)?;
     let prior = shown(&reading.topics, &documents, true);
@@ -365,7 +368,7 @@ mod tests {
         let relay = fact(&world, &lantern, "relay", "");
         let dimmer = fact(&world, &lantern, "dimmer", "idea = true\n");
         let old = fact(&world, &lantern, "old-pin", ENDED_FACT);
-        fact(&world, &atlas, "map", "");
+        let map = fact(&world, &atlas, "map", "");
         let open = followup(&world, &[&lantern], "open", "");
         followup(&world, &[&lantern], "done", DONE);
         let about = |id| format!("about = \"{id}\"\n");
@@ -376,7 +379,10 @@ mod tests {
             &format!("{}{REJECTED}", about(&relay)),
         );
         let general = proposal(&world, &[&lantern], "Split the topic", "");
+        let merge = proposal(&world, &[&lantern], "Merge the driver", &about(&driver));
+        let retire = proposal(&world, &[&lantern], "Retire the topic", &about(&lantern));
         proposal(&world, &[&lantern], "Reword the old pin", &about(&old));
+        proposal(&world, &[&lantern], "Redraw the map", &about(&map));
         proposal(&world, &[&atlas], "Merge the two maps", "");
 
         let found = packet(&world.deps().read(), Job::Hygiene, "lantern", "2026-10-01").unwrap();
@@ -418,7 +424,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [open]
         );
-        let mut expected = vec![weighed.clone(), general];
+        let mut expected = vec![weighed.clone(), general, merge, retire];
         expected.sort_by(|a, b| a.short().cmp(b.short()));
         let rows: Vec<Row> = found
             .proposals
