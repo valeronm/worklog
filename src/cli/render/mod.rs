@@ -20,7 +20,7 @@ use worklog_app::amend::Ended;
 use worklog_app::bulk::Moved;
 use worklog_app::draft::ShownDraft;
 use worklog_app::drafts::{DraftRow, Opener};
-use worklog_app::followup::Made;
+use worklog_app::made::Made;
 use worklog_app::show::Linker;
 use worklog_app::{DraftRef, Failure, Partly, Reference, Row, Written, counted};
 use worklog_domain::id::VersionId;

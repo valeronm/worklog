@@ -48,9 +48,10 @@ mod tests {
     use worklog_app::draft::ShownDraft;
     use worklog_app::drafts::DraftRow;
     use worklog_app::dream::{Dream, Packet};
-    use worklog_app::followup::{Made, NewFollowup, TriggerArg};
+    use worklog_app::followup::{NewFollowup, TriggerArg};
     use worklog_app::list::{ClaimRow, EntryRow, FactRow, ForkRow, TopicRow};
     use worklog_app::machines::PLACEHOLDER;
+    use worklog_app::made::Made;
     use worklog_app::search::{Hit, Log, Query};
     use worklog_app::show::{Diff, History, Shown};
     use worklog_app::testing::{

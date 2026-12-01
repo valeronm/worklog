@@ -1,16 +1,7 @@
 use alloc::borrow::ToOwned;
-use alloc::string::ToString;
-use alloc::vec::Vec;
 
-use toml::Value;
-
-use crate::draft::named;
-use crate::lookup::Lookup;
-use crate::made::{BODY_ALONE, Made, make};
-use crate::{Deps, Failure, Partly, text};
-use worklog_domain::id::DocumentId;
-use worklog_domain::version::Fields;
-use worklog_schema::step::summary_past_limit;
+use crate::made::{Made, Opening};
+use crate::{Deps, Partly, text};
 use worklog_schema::{Job, KindOf};
 
 pub struct NewProposal<'a> {
@@ -24,61 +15,29 @@ pub struct NewProposal<'a> {
 
 /// Stored at once when a summary is given, otherwise opened as a draft, as a followup is.
 pub fn new_proposal(deps: &Deps, what: &NewProposal) -> Result<Made, Partly<Made>> {
-    if what.topics.is_empty() {
-        return Err(Failure::Usage("a proposal names a topic".to_owned()).into());
-    }
-    if what.body.is_some() && what.summary.is_none() {
-        return Err(Failure::Usage(BODY_ALONE.to_owned()).into());
-    }
-    let lookup = Lookup::new(deps.read().store);
-    let topics = (what.topics.iter())
-        .map(|topic| lookup.one(topic))
-        .collect::<Result<Vec<_>, _>>()?;
-    let about = what.about.map(|about| lookup.one(about)).transpose()?;
-    let past_limit = what.summary.and_then(summary_past_limit);
-    let shown = what.summary.is_none() || past_limit.is_some();
-    let reference = |id: &DocumentId| {
-        if shown {
-            named(&lookup, id)
-        } else {
-            Ok(id.to_string())
-        }
-    };
-    let mut fields = Fields::new();
-    let held = topics
-        .iter()
-        .map(&reference)
-        .collect::<Result<Vec<_>, _>>()?;
-    fields.insert(
-        "topics".to_owned(),
-        Value::Array(held.into_iter().map(text).collect()),
-    );
+    let opening = Opening::new(deps, KindOf::Proposal, what.topics, what.summary, what.body)?;
+    let about = (what.about)
+        .map(|about| opening.lookup.one(about))
+        .transpose()?;
+    let mut fields = opening.fields()?;
     fields.insert("job".to_owned(), text(what.job.word()));
     if let Some(about) = &about {
-        fields.insert("about".to_owned(), text(reference(about)?));
+        fields.insert("about".to_owned(), text(opening.reference(about)?));
     }
-    fields.insert("summary".to_owned(), text(what.summary.unwrap_or_default()));
-    let past_limit = past_limit.map(|limit| limit.to_string());
-    make(
-        deps,
-        &lookup,
-        KindOf::Proposal,
-        fields,
-        what.body,
-        past_limit,
-        shown,
-    )
+    opening.make(deps, fields)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Failure;
     use crate::check::check;
     use crate::heads::read_or_skip;
     use crate::testing::{REJECTED, World, fact, head, proposal, world};
     use alloc::format;
-    use alloc::string::String;
+    use alloc::string::{String, ToString};
     use alloc::vec;
+    use alloc::vec::Vec;
     use worklog_domain::id::DocumentId;
     use worklog_domain::ports::DraftsRead;
     use worklog_schema::{Content, Job};
@@ -133,6 +92,20 @@ mod tests {
         let held = world.drafts.read(&draft.document).unwrap().unwrap();
         assert_eq!(held.fields["topics"].to_string(), "[\"lantern\"]");
         assert_eq!(held.fields["job"].as_str(), Some("hygiene"));
+    }
+
+    #[test]
+    fn a_proposal_drafted_about_a_document_holds_its_name() {
+        let (world, lantern) = world();
+        fact(&world, &lantern, "relay", "");
+        let mut what = plain(&["lantern"], "");
+        what.summary = None;
+        what.about = Some("lantern/relay");
+        let Ok(Made::Draft(draft)) = new_proposal(&world.deps(), &what) else {
+            panic!("a proposal with no summary is drafted");
+        };
+        let held = world.drafts.read(&draft.document).unwrap().unwrap();
+        assert_eq!(held.fields["about"].as_str(), Some("lantern/relay"));
     }
 
     #[test]

@@ -5,18 +5,13 @@ use alloc::vec::Vec;
 
 use toml::Value;
 
-use crate::draft::named;
 use crate::lookup::Lookup;
 use crate::rules::referencable;
 use crate::write::live::open;
-use crate::write::made::{BODY_ALONE, make};
+use crate::write::made::{Made, Opening};
 use crate::{Deps, Failure, Partly, Written, day_given, text};
 use worklog_domain::id::DocumentId;
-use worklog_domain::version::Fields;
-use worklog_schema::step::summary_past_limit;
 use worklog_schema::{Content, KindOf};
-
-pub use super::made::Made;
 
 pub enum TriggerArg<'a> {
     LookAgain { on: &'a str, why: &'a str },
@@ -63,66 +58,30 @@ fn touched(lookup: &Lookup, address: &str, topics: &[DocumentId]) -> Result<Stri
 /// Stored at once when a summary is given, otherwise opened as a draft. A summary past the
 /// limit is refused with a draft kept, so the body given with it is not lost.
 pub fn new_followup(deps: &Deps, what: &NewFollowup) -> Result<Made, Partly<Made>> {
-    if what.topics.is_empty() {
-        return Err(Failure::Usage("a followup names a topic".to_owned()).into());
-    }
-    if what.body.is_some() && what.summary.is_none() {
-        return Err(Failure::Usage(BODY_ALONE.to_owned()).into());
-    }
-    let lookup = Lookup::new(deps.read().store);
-    let topics = what
-        .topics
-        .iter()
-        .map(|topic| lookup.one(topic))
-        .collect::<Result<Vec<_>, _>>()?;
+    let opening = Opening::new(deps, KindOf::Followup, what.topics, what.summary, what.body)?;
+    let lookup = &opening.lookup;
     let entry = what.entry.map(|entry| lookup.one(entry)).transpose()?;
     let about = what.about.map(|about| lookup.one(about)).transpose()?;
-    let past_limit = what.summary.and_then(summary_past_limit);
-    let shown = what.summary.is_none() || past_limit.is_some();
-    let reference = |id: &DocumentId| {
-        if shown {
-            named(&lookup, id)
-        } else {
-            Ok(id.to_string())
-        }
-    };
-    let mut fields = Fields::new();
-    let held = topics
-        .iter()
-        .map(&reference)
-        .collect::<Result<Vec<_>, _>>()?;
-    fields.insert(
-        "topics".to_owned(),
-        Value::Array(held.into_iter().map(text).collect()),
-    );
+    let mut fields = opening.fields()?;
     if let Some(entry) = &entry {
-        fields.insert("entry".to_owned(), text(reference(entry)?));
+        fields.insert("entry".to_owned(), text(opening.reference(entry)?));
     }
     if let Some(about) = &about {
-        fields.insert("about".to_owned(), text(reference(about)?));
+        fields.insert("about".to_owned(), text(opening.reference(about)?));
     }
     if let Some(trigger) = &what.trigger {
         let touching = |address: &str| {
-            if shown {
-                named(&lookup, &lookup.one(address)?)
+            if opening.shown() {
+                opening.reference(&lookup.one(address)?)
             } else {
-                touched(&lookup, address, &topics)
+                touched(lookup, address, &opening.topics)
             }
         };
         for (key, value) in trigger_fields(trigger, touching)? {
             fields.insert(key.to_owned(), value);
         }
     }
-    fields.insert("summary".to_owned(), text(what.summary.unwrap_or_default()));
-    make(
-        deps,
-        &lookup,
-        KindOf::Followup,
-        fields,
-        what.body,
-        past_limit.map(|limit| limit.to_string()),
-        shown,
-    )
+    opening.make(deps, fields)
 }
 
 pub fn set_trigger(deps: &Deps, address: &str, trigger: &TriggerArg) -> Result<Written, Failure> {
@@ -152,6 +111,7 @@ mod tests {
     use alloc::format;
     use worklog_domain::id::DocumentId;
     use worklog_domain::ports::{Drafts, DraftsRead};
+    use worklog_domain::version::Fields;
     use worklog_schema::{Content, Trigger};
 
     fn followup(world: &World, id: &DocumentId) -> worklog_schema::Followup {
