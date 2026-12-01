@@ -10,14 +10,15 @@ use crate::heads::{ended_of, is_forked, label_or_short};
 use crate::index::Topics;
 use crate::lookup::Lookup;
 use crate::rows::{
-    Filings, FollowupRow, Reference, Row, by_label, documents, followup_rows, reading, row, shown,
+    Filings, FollowupRow, ProposalRow, Reference, Row, by_label, documents, followup_rows,
+    proposal_rows, reading, row, shown,
 };
 use crate::rules::{claims_of, claims_placing};
 use crate::{Failure, ReadDeps, day_given};
 use worklog_domain::document::Document;
 use worklog_domain::id::{DocumentId, VersionId};
 use worklog_domain::version::Stamp;
-use worklog_schema::{Claim, Content, Date, KindOf};
+use worklog_schema::{Claim, Content, Date, Job, KindOf};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct TopicRow {
@@ -232,6 +233,19 @@ pub fn followups(
     followup_rows(&lookup, &topics, shown, today, &BTreeSet::new())
 }
 
+/// Oldest first, then by id; with a topic, those filed on it and on its parts. `job` keeps
+/// the proposals one job made. Refuses an address that is not one topic.
+pub fn proposals(
+    deps: &ReadDeps,
+    topic: Option<&str>,
+    job: Option<Job>,
+    ended: bool,
+) -> Result<Vec<ProposalRow>, Failure> {
+    let (lookup, topics, topic) = reading(deps, topic)?;
+    let documents = documents(&lookup, &topics, KindOf::Proposal, topic.as_ref(), ended)?;
+    proposal_rows(&lookup, shown(&topics, &documents, ended), job)
+}
+
 fn naming_entry(
     lookup: &Lookup,
     entry: &DocumentId,
@@ -369,8 +383,9 @@ mod tests {
     use super::*;
     use crate::rows::TriggerShown;
     use crate::testing::{
-        ENDED, ENDED_FACT, World, claim_fields, entry, fact, fact_fields, followup, head, labels,
-        part_of, referred, refused, to, topic, topic_fields, world, written_at,
+        ENDED, ENDED_FACT, REJECTED, World, claim_fields, entry, fact, fact_fields, followup, head,
+        labels, part_of, proposal, referred, refused, to, topic, topic_fields, world,
+        world_with_atlas, written_at,
     };
     use alloc::borrow::ToOwned;
     use alloc::format;
@@ -393,6 +408,43 @@ mod tests {
         directory: &str,
     ) -> DocumentId {
         world.put("claim", &claim_fields(machine, topic, directory), "\n")
+    }
+
+    #[test]
+    fn proposals_are_listed_oldest_first_by_topic_and_job_with_the_ended_ones_on_request() {
+        let (world, lantern, atlas) = world_with_atlas();
+        let relay = fact(&world, &lantern, "relay", "");
+        let about = format!("about = \"{relay}\"\n");
+        let open = proposal(&world, &[&lantern], "End the relay fact", &about);
+        let other = proposal(&world, &[&atlas], "Merge the two maps", "");
+        let refused = proposal(&world, &[&lantern], "Drop the fuse idea", REJECTED);
+        let deps = world.deps();
+        let ids = |rows: Vec<ProposalRow>| -> Vec<DocumentId> {
+            rows.into_iter().map(|row| row.row.document).collect()
+        };
+
+        let all = proposals(&deps.read(), None, None, false).unwrap();
+        assert_eq!(all[0].about, Some(to(&relay, "lantern/relay")));
+        assert_eq!((all[0].job, all[0].note.clone()), (Job::Hygiene, None));
+        let mut expected = vec![open.clone(), other.clone()];
+        expected.sort_by(|a, b| a.short().cmp(b.short()));
+        assert_eq!(ids(all), expected);
+
+        assert_eq!(
+            ids(proposals(&deps.read(), Some("lantern"), None, false).unwrap()),
+            [open]
+        );
+        assert_eq!(
+            ids(proposals(&deps.read(), None, Some(Job::Capture), false).unwrap()),
+            []
+        );
+        let with_ended = proposals(&deps.read(), Some("lantern"), None, true).unwrap();
+        let ended = with_ended
+            .iter()
+            .find(|row| row.row.document == refused)
+            .unwrap();
+        assert_eq!(ended.row.ended.as_deref(), Some("rejected"));
+        assert_eq!(ended.note.as_deref(), Some("n"));
     }
 
     #[test]

@@ -36,7 +36,7 @@ pub use lookup::Stored;
 pub use read::{
     activity, check, context, drafts, holdings, list, machines, offer, search, show, usage,
 };
-pub use rows::{Addressed, FollowupRow, Reference, Row, TriggerShown};
+pub use rows::{Addressed, FollowupRow, ProposalRow, Reference, Row, TriggerShown};
 pub use rules::StaleLink;
 pub use write::{
     amend, bulk, claim, draft, followup, fork, made, proposal, record, save, setup, upgrade,
@@ -319,9 +319,9 @@ mod tests {
 
     #[test]
     fn a_listing_reads_no_body() {
-        use crate::testing::{DONE, World, entry, fact, followup, topic};
+        use crate::testing::{DONE, World, entry, fact, followup, proposal, topic};
         type Listing = fn(&ReadDeps) -> Result<(), Failure>;
-        let listings: [(&str, Listing); 12] = [
+        let listings: [(&str, Listing); 13] = [
             ("topics", |deps| list::topics(deps, None, false).map(drop)),
             ("facts", |deps| list::facts(deps, None, false).map(drop)),
             ("ideas", |deps| list::ideas(deps, None, false).map(drop)),
@@ -330,6 +330,9 @@ mod tests {
             }),
             ("followups", |deps| {
                 list::followups(deps, None, true).map(drop)
+            }),
+            ("proposals", |deps| {
+                list::proposals(deps, None, None, true).map(drop)
             }),
             ("forks", |deps| list::forks(deps).map(drop)),
             ("log", |deps| search::log(deps, 10, None).map(drop)),
@@ -347,6 +350,7 @@ mod tests {
             entry(&world, "2026-09-04", "lamp-driver", &[&lantern]);
             followup(&world, &[&lantern], "open", "");
             followup(&world, &[&lantern], "done", DONE);
+            proposal(&world, &[&lantern], "end the relay pin", "");
             let world = world.counted();
             listing(&world.deps().read()).unwrap_or_else(|failure| panic!("{name}: {failure}"));
             assert_eq!(world.store.bodies(), 0, "{name}");
