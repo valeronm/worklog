@@ -9,7 +9,7 @@ use worklog_app::{FollowupRow, ProposalRow, Row, counted};
 use worklog_render::trigger_state;
 use worklog_schema::Category;
 
-pub(super) fn dated(text: &mut String, day: &impl ToString, row: &Row) {
+fn dated(text: &mut String, day: &impl ToString, row: &Row) {
     let mut fields = vec![day.to_string()];
     fields.extend(row_fields(row, Vec::new()));
     line(text, &fields);
@@ -148,7 +148,7 @@ fn proposal_fields(proposal: &ProposalRow) -> Vec<String> {
     fields
 }
 
-pub(super) fn proposal_line(text: &mut String, proposal: &ProposalRow) {
+fn proposal_line(text: &mut String, proposal: &ProposalRow) {
     line(text, &proposal_fields(proposal));
 }
 

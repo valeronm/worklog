@@ -146,7 +146,6 @@ pub const ENDED: &str = "ended = \"retired\"\nended_on = 2026-10-09\nnote = \"n\
 pub const ENDED_FACT: &str = "ended = \"false\"\nended_on = 2026-10-09\nnote = \"n\"\n";
 pub const REMOVED: &str = "ended = \"removed\"\nended_on = 2026-10-09\nnote = \"n\"\n";
 pub const DONE: &str = "ended = \"done\"\nended_on = 2026-10-09\nnote = \"n\"\n";
-pub const ACCEPTED: &str = "ended = \"accepted\"\nended_on = 2026-10-09\n";
 pub const REJECTED: &str = "ended = \"rejected\"\nended_on = 2026-10-09\nnote = \"n\"\n";
 
 #[must_use]

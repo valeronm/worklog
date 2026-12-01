@@ -13,7 +13,7 @@ pub struct NewProposal<'a> {
     pub about: Option<&'a str>,
 }
 
-/// Stored at once when a summary is given, otherwise opened as a draft, as a followup is.
+/// Stored at once when a summary is given, otherwise opened as a draft.
 pub fn new_proposal(deps: &Deps, what: &NewProposal) -> Result<Made, Partly<Made>> {
     let opening = Opening::new(deps, KindOf::Proposal, what.topics, what.summary, what.body)?;
     let about = (what.about)

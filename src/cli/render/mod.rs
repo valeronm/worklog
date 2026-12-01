@@ -141,7 +141,7 @@ fn line<S: AsRef<str>>(text: &mut String, fields: &[S]) {
 fn row_fields(row: &Row, between: Vec<String>) -> Vec<String> {
     let short = row.document.short();
     let mut fields = vec![short.to_owned()];
-    // A followup has no name, and its label is the short id.
+    // A followup and a proposal have no name, and their label is the short id.
     if row.label != short {
         fields.push(row.label.clone());
     }

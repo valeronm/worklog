@@ -13,7 +13,7 @@ use crate::lookup::Lookup;
 use crate::machines::PLACEHOLDER;
 use crate::rows::{
     Filed, Filings, FollowupRow, Reference, Row, by_label, filed, filed_by_topic, followup_rows,
-    is_idea, row, shown,
+    is_idea, members, row, shown,
 };
 use crate::rules::claims_of;
 use crate::{Failure, ReadDeps};
@@ -257,8 +257,7 @@ pub fn context(deps: &ReadDeps, directory: &str) -> Result<Context, Failure> {
     by_label(&mut forks, |fork| fork);
     forks.dedup_by(|a, b| a.document == b.document);
     let loaded: BTreeSet<DocumentId> = loaded.into_iter().collect();
-    let proposals = filed_by_topic(lookup, KindOf::Proposal, &loaded)?;
-    let proposal_count = filed(&proposals, &loaded).len();
+    let proposal_count = members(lookup, KindOf::Proposal, &loaded, false)?.len();
     Ok(Context {
         machine: topics.reference(machine),
         directory: directory.to_string(),

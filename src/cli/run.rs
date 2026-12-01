@@ -2,9 +2,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use super::args::{
-    ChangeCommand, Command, DraftCommand, JobArg, ListCommand, NewWhat, ReadCommand,
-};
+use super::args::{ChangeCommand, Command, DraftCommand, ListCommand, NewWhat, ReadCommand};
 use super::json::Pinned;
 use super::render::{
     Bodies, EachBody, Found, Listed, Output, Refusals, Render, Stopped, output, output_as,
@@ -142,7 +140,7 @@ fn new(
                 .transpose()?;
             let what = NewProposal {
                 topics: &topics,
-                job: job.job(),
+                job: *job,
                 summary: summary.as_deref(),
                 body: body.as_deref().or(filed.as_deref()),
                 about: about.as_deref(),
@@ -336,7 +334,7 @@ fn read(
         }
         ReadCommand::Check => output(&check::check(deps)?, json),
         ReadCommand::Dream { job, unit, since } => match (job, unit) {
-            (Some(job), Some(unit)) => output(&dream::packet(deps, job.job(), unit, since)?, json),
+            (Some(job), Some(unit)) => output(&dream::packet(deps, *job, unit, since)?, json),
             _ => output(&dream::dream(deps, since)?, json),
         },
         ReadCommand::Usage {
@@ -453,8 +451,7 @@ fn listed(deps: &ReadDeps, json: bool, command: &ListCommand) -> Result<Output, 
             newest,
             n,
         } => {
-            let job = job.map(JobArg::job);
-            let proposals = list::proposals(deps, topic.as_deref(), job, *ended)?;
+            let proposals = list::proposals(deps, topic.as_deref(), *job, *ended)?;
             let of = Category::Kind(KindOf::Proposal);
             listing(
                 proposals,

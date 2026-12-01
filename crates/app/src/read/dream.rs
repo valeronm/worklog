@@ -4,16 +4,15 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::vec::Vec;
-use core::cmp::Reverse;
 
 use serde::Serialize;
 
 use crate::index::Topics;
-use crate::list::{EntryRow, FactRow};
+use crate::list::{EntryRow, FactRow, newest_entries_first};
 use crate::lookup::{Lookup, Names};
 use crate::rows::{
-    Addressed, Filings, FollowupRow, ProposalRow, by_label, followup_rows, is_idea, members,
-    proposal_rows, shown,
+    Addressed, Filings, FollowupRow, ProposalRow, by_label, followup_rows, members, proposal_rows,
+    shown,
 };
 use crate::{Failure, ReadDeps, day_given};
 use worklog_domain::id::DocumentId;
@@ -65,7 +64,6 @@ pub struct Packet {
     pub proposals: Vec<ProposalRow>,
 }
 
-// The jobs this worklog has a reading for.
 fn is_built(job: Job) -> bool {
     job == Job::Hygiene
 }
@@ -93,7 +91,6 @@ impl<'a> Reading<'a> {
         })
     }
 
-    // The entries dated in the window, by the live topics each lists.
     fn entries(&self) -> Result<BTreeMap<DocumentId, Vec<EntryRow>>, Failure> {
         let documents = self.lookup.of_kind(KindOf::Entry)?;
         let mut by_topic: BTreeMap<DocumentId, Vec<EntryRow>> = BTreeMap::new();
@@ -185,14 +182,13 @@ pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Pack
         );
         return Err(Failure::at(unit, none));
     };
-    entries.sort_by(|a, b| (Reverse(a.date), &a.row.label).cmp(&(Reverse(b.date), &b.row.label)));
+    newest_entries_first(&mut entries);
 
     let own = BTreeSet::from([topic.clone()]);
     let held = |kind, ended| members(&reading.lookup, kind, &own, ended);
     let (mut facts, mut ideas) = (Vec::new(), Vec::new());
     let documents = held(KindOf::Fact, false)?;
     for found in shown(&reading.topics, &documents, false) {
-        let idea = is_idea(&found.record.content);
         let Content::Fact(fact) = found.record.content else {
             continue;
         };
@@ -201,7 +197,7 @@ pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Pack
             created: fact.created,
             confirmed: fact.confirmed,
         };
-        if idea {
+        if fact.idea {
             ideas.push(row);
         } else {
             facts.push(row);

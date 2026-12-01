@@ -42,7 +42,6 @@ pub(crate) struct Opening<'a> {
     summary: Option<&'a str>,
     body: Option<&'a str>,
     past_limit: Option<String>,
-    shown: bool,
 }
 
 impl<'a> Opening<'a> {
@@ -72,17 +71,16 @@ impl<'a> Opening<'a> {
             kind,
             summary,
             body,
-            shown: summary.is_none() || past_limit.is_some(),
             past_limit: past_limit.map(|limit| limit.to_string()),
         })
     }
 
     pub(crate) fn shown(&self) -> bool {
-        self.shown
+        self.summary.is_none() || self.past_limit.is_some()
     }
 
     pub(crate) fn reference(&self, id: &DocumentId) -> Result<String, Failure> {
-        if self.shown {
+        if self.shown() {
             named(&self.lookup, id)
         } else {
             Ok(id.to_string())
@@ -111,7 +109,7 @@ impl<'a> Opening<'a> {
             Some(body) if !body.is_empty() => format!("\n{body}\n"),
             _ => "\n".to_owned(),
         };
-        if self.shown {
+        if self.shown() {
             let label = format!("new {kind}");
             let draft = open_draft(deps, Draft::first(id, kind, fields, body))?;
             let Some(past_limit) = self.past_limit else {

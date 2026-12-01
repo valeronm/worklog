@@ -1,6 +1,5 @@
 use std::fmt::Write as _;
 
-use super::listings::{dated, followup_line, proposal_line};
 use super::{INDENT, Render, line};
 use worklog_app::counted;
 use worklog_app::dream::{Dream, JobState, Packet, Unit};
@@ -56,28 +55,11 @@ impl Render for Packet {
         let mut text = String::new();
         let window = format!("{} to {}", self.since, self.until);
         line(&mut text, &[self.job.word(), self.topic.address(), &window]);
-        let mut entries = String::new();
-        for entry in &self.entries {
-            dated(&mut entries, &entry.date, &entry.row);
-        }
-        section(&mut text, "entries", &entries);
-        for (heading, facts) in [("facts", &self.facts), ("ideas", &self.ideas)] {
-            let mut rows = String::new();
-            for fact in facts {
-                dated(&mut rows, &fact.confirmed, &fact.row);
-            }
-            section(&mut text, heading, &rows);
-        }
-        let mut followups = String::new();
-        for followup in &self.followups {
-            followup_line(&mut followups, followup);
-        }
-        section(&mut text, "followups", &followups);
-        let mut proposals = String::new();
-        for proposal in &self.proposals {
-            proposal_line(&mut proposals, proposal);
-        }
-        section(&mut text, "proposals", &proposals);
+        section(&mut text, "entries", &self.entries.text());
+        section(&mut text, "facts", &self.facts.text());
+        section(&mut text, "ideas", &self.ideas.text());
+        section(&mut text, "followups", &self.followups.text());
+        section(&mut text, "proposals", &self.proposals.text());
         text
     }
 }

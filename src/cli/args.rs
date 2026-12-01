@@ -7,6 +7,7 @@ use std::net::SocketAddr;
 use clap::error::ErrorKind;
 use clap::{
     Args, CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueEnum, ValueHint,
+    builder::{PossibleValuesParser, TypedValueParser},
 };
 
 use super::{NAME, complete};
@@ -205,7 +206,7 @@ pub enum Command {
 
 #[derive(Subcommand)]
 pub enum DraftCommand {
-    /// Open a draft for a new document, or store a followup at once
+    /// Open a draft for a new document, or store a followup or a proposal at once
     New {
         #[command(subcommand)]
         what: NewWhat,
@@ -289,8 +290,8 @@ pub enum NewWhat {
         #[arg(long, required = true, value_delimiter = ',', add = complete::topics())]
         topics: Vec<String>,
         /// The job of the pass that found it
-        #[arg(long, value_enum)]
-        job: JobArg,
+        #[arg(long, value_parser = job())]
+        job: Job,
         /// The document it would change
         #[arg(long, add = complete::documents())]
         about: Option<String>,
@@ -312,23 +313,9 @@ pub enum NewWhat {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
-pub(super) enum JobArg {
-    Hygiene,
-    Capture,
-    Feedback,
-    Synthesis,
-}
-
-impl JobArg {
-    pub(super) fn job(self) -> Job {
-        match self {
-            JobArg::Hygiene => Job::Hygiene,
-            JobArg::Capture => Job::Capture,
-            JobArg::Feedback => Job::Feedback,
-            JobArg::Synthesis => Job::Synthesis,
-        }
-    }
+fn job() -> impl TypedValueParser<Value = Job> {
+    PossibleValuesParser::new(Job::ALL.map(Job::word))
+        .map(|word| Job::parse(&word).expect("a possible value is a job's word"))
 }
 
 #[derive(Subcommand)]
@@ -500,8 +487,8 @@ pub enum ReadCommand {
     Check,
     /// What a dream pass should read: each job's window and units, or one unit's packet
     Dream {
-        #[arg(value_enum, requires = "unit")]
-        job: Option<JobArg>,
+        #[arg(value_parser = job(), requires = "unit")]
+        job: Option<Job>,
         /// A unit the index lists for the job
         #[arg(add = complete::topics())]
         unit: Option<String>,
@@ -601,8 +588,8 @@ pub enum ListCommand {
         #[arg(add = complete::topics())]
         topic: Option<String>,
         /// Only those one job made
-        #[arg(long, value_enum)]
-        job: Option<JobArg>,
+        #[arg(long, value_parser = job())]
+        job: Option<Job>,
         /// The ended ones too
         #[arg(long)]
         ended: bool,
@@ -753,18 +740,6 @@ mod tests {
             assert_eq!(refused(line), ErrorKind::ArgumentConflict, "{line}");
         }
         assert!(parsed("worklog search pin --brief").is_ok());
-    }
-
-    #[test]
-    fn the_jobs_the_command_line_takes_are_the_schema_s() {
-        let taken: Vec<String> = (JobArg::value_variants().iter())
-            .map(|job| job.to_possible_value().unwrap().get_name().to_owned())
-            .collect();
-        assert_eq!(taken, Job::ALL.map(Job::word));
-        for job in JobArg::value_variants() {
-            let word = job.to_possible_value().unwrap().get_name().to_owned();
-            assert_eq!(job.job().word(), word);
-        }
     }
 
     #[test]

@@ -82,7 +82,7 @@ pub struct Row {
     pub document: DocumentId,
     pub kind: KindOf,
     pub label: String,
-    /// The document's own name, which a followup and a claim have none of.
+    /// The document's own name, which a followup, a proposal and a claim have none of.
     pub name: Option<String>,
     /// Empty for a claim.
     pub summary: String,

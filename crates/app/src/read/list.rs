@@ -173,6 +173,10 @@ fn fact_rows(
     Ok(rows)
 }
 
+pub(crate) fn newest_entries_first(rows: &mut [EntryRow]) {
+    rows.sort_by(|a, b| (Reverse(a.date), &a.row.label).cmp(&(Reverse(b.date), &b.row.label)));
+}
+
 /// Newest date first, then by name. Refuses an address that is not one topic, and includes
 /// the entries of its parts. `on` is `YYYY-MM-DD` and keeps the entries dated that day;
 /// anything else is a usage failure.
@@ -195,7 +199,7 @@ pub fn entries(
             _ => None,
         })
         .collect();
-    rows.sort_by(|a, b| (Reverse(a.date), &a.row.label).cmp(&(Reverse(b.date), &b.row.label)));
+    newest_entries_first(&mut rows);
     Ok(rows)
 }
 

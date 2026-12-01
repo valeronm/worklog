@@ -1,4 +1,4 @@
-//! The six kinds of document and the fields each carries.
+//! The kinds of document and the fields each carries.
 
 use alloc::borrow::ToOwned;
 use alloc::string::{String, ToString};
