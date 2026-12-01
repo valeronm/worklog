@@ -596,7 +596,7 @@ pub enum ListCommand {
         #[arg(short)]
         n: Option<usize>,
     },
-    /// What a dream pass proposed and nobody has weighed yet, oldest first
+    /// The proposals, oldest first, or those under a topic and its parts
     Proposals {
         #[arg(add = complete::topics())]
         topic: Option<String>,

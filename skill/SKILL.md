@@ -275,9 +275,9 @@ A trigger, new or changed, is the user's to set: propose one, with what
 it rests on, in the question that triages the item, and write the
 followup or run `trigger` once they answer. A user who says to record an
 item outside such a question has settled the item and not its trigger:
-propose one and wait for the answer. The proposal is the trigger as it
-will be stored, a day or one of the followup's topics, and the followup is
-written with that one.
+propose one and wait for the answer. What is put to the user is the
+trigger as it will be stored, a day or one of the followup's topics, and
+the followup is written with that one.
 
 A day is for a followup that waits on something: the first day on which
 that thing can have happened, worked out from evidence such as a release

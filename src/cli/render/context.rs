@@ -205,7 +205,7 @@ impl Page {
         }
         if context.proposal_count > 0 {
             counts.push(format!(
-                "{} to triage — `worklog proposals`\n",
+                "{} to triage — `worklog proposals <topic>`\n",
                 counted(context.proposal_count, "proposal", "proposals")
             ));
         }
@@ -948,7 +948,7 @@ mod tests {
         assert!(
             opened
                 .text()
-                .contains("2 proposals to triage — `worklog proposals`\n"),
+                .contains("2 proposals to triage — `worklog proposals <topic>`\n"),
             "{}",
             opened.text()
         );
@@ -956,7 +956,7 @@ mod tests {
         assert!(
             opened
                 .text()
-                .contains("1 proposal to triage — `worklog proposals`\n")
+                .contains("1 proposal to triage — `worklog proposals <topic>`\n")
         );
         opened.proposal_count = 0;
         assert!(!opened.text().contains("to triage"));
