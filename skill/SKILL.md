@@ -326,12 +326,19 @@ Units are independent, so each can go to a subagent.
 
 The `hygiene` job looks for a document the packet's entries left untrue,
 done or built, and for two documents stating one thing. Open what a
-judgment needs with `worklog show`; a packet holds no body.
+judgment needs with `worklog show`; a packet holds no body. A fact's
+`confirmed` day is no evidence that it survived an entry dated before it.
+Work an entry describes as unmerged or unreleased has left no document
+untrue yet. Where the session's directory is claimed for the unit's topic,
+a document may also be checked against the code there; elsewhere the store
+is all a judgment rests on.
 
 Each finding is one proposal: `worklog new proposal --topics <topic> --job
 hygiene --about <document> --summary "<the change, in one line>"
 --body-file <path>`. The body holds the change in full and the evidence
-for it, with the entry that shows it linked. A finding a proposal in the
+for it, with the entry that shows it linked. Findings with one cause, a
+rename that left several facts with an old name, are one proposal with no
+`--about`, its body linking each document. A finding a proposal in the
 packet already covers is raised again only with evidence that proposal did
 not have, and it links the earlier one: a rejected proposal's note holds
 why it was turned down.
@@ -348,7 +355,8 @@ what is waiting, and `worklog proposals <topic>` one topic's.
 Put each proposal to the user with its evidence in the message, and those
 about one document together. On a yes, make the change and then `worklog
 end <proposal> accepted --by <document>`, naming the document that carried
-it. On a no, `worklog end <proposal> rejected <note>` with the user's
+it, with a note after `accepted` wherever the change made is not the one
+proposed. On a no, `worklog end <proposal> rejected <note>` with the user's
 reason as the note. One left undecided stays open.
 
 ## Facts and topics
