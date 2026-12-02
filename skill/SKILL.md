@@ -330,8 +330,11 @@ judgment needs with `worklog show`; a packet holds no body. A fact's
 `confirmed` day is no evidence that it survived an entry dated before it.
 Work an entry describes as unmerged or unreleased has left no document
 untrue yet. Where the session's directory is claimed for the unit's topic,
-a document may also be checked against the code there; elsewhere the store
-is all a judgment rests on.
+a document may also be checked against the code there, as the branch
+finished work lands on holds it and not as the checkout does; elsewhere
+the store is all a judgment rests on. A file path, a line number or a
+count that the code no longer bears out is a finding, and the change to
+propose is dropping it from the document, not correcting it.
 
 Each finding is one proposal: `worklog new proposal --topics <topic> --job
 hygiene --about <document> --summary "<the change, in one line>"
@@ -402,7 +405,9 @@ Writing one well:
   ends when it is built; the alternatives it rejected stay true.
 - Strip implementation detail from an idea, since it names code that gets
   renamed; keep it exactly for a device, where the firmware file and the
-  config symbol are the fact.
+  config symbol are the fact. A fact about code names a module or a
+  function and holds no file path, line number or count, each of which a
+  move or an edit leaves untrue.
 - Work that invalidates a fact fixes the fact in the same session, because
   the next session reads the fact, not the entry. A fact that has become
   an account of how something used to work is ended and, if worth
