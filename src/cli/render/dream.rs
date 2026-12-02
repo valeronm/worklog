@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 
-use super::{INDENT, Render, line};
+use super::{INDENT, Render, line, row_fields};
+use worklog_app::EndedRow;
 use worklog_app::counted;
 use worklog_app::dream::{Dream, JobState, Packet, Unit};
 use worklog_schema::Date;
@@ -44,6 +45,17 @@ impl Render for Dream {
     }
 }
 
+fn ended_rows(rows: &[EndedRow]) -> String {
+    let mut text = String::new();
+    for ended in rows {
+        let mut fields = vec![ended.on.to_string()];
+        fields.extend(row_fields(&ended.row, Vec::new()));
+        fields.extend(ended.note.clone());
+        line(&mut text, &fields);
+    }
+    text
+}
+
 fn section(text: &mut String, heading: &str, rows: &str) {
     if !rows.is_empty() {
         let _ = write!(text, "\n{heading}\n{rows}");
@@ -59,6 +71,7 @@ impl Render for Packet {
         section(&mut text, "facts", &self.facts.text());
         section(&mut text, "ideas", &self.ideas.text());
         section(&mut text, "followups", &self.followups.text());
+        section(&mut text, "ended", &ended_rows(&self.ended_in_window));
         section(&mut text, "proposals", &self.proposals.text());
         text
     }
@@ -137,6 +150,8 @@ mod tests {
         let weighed = DocumentId::from_bytes([0x11; 16]);
         let mut rejected = row(&weighed, weighed.short(), "End the relay fact");
         rejected.ended = Some("rejected".to_owned());
+        let mut gone = row(&atlas(), "lantern/fuse", "The fuse is 2 A");
+        gone.ended = Some("false".to_owned());
         let packet = Packet {
             job: Job::Hygiene,
             topic: lantern_unit().topic,
@@ -163,6 +178,11 @@ mod tests {
                 "2026-09-10",
             )],
             followups: vec![followup("Paint the case", None, false)],
+            ended_in_window: vec![EndedRow {
+                row: gone,
+                on: day("2026-10-08"),
+                note: Some("the fuse was removed".to_owned()),
+            }],
             proposals: vec![ProposalRow {
                 row: rejected,
                 created: day("2026-09-04"),
@@ -178,6 +198,8 @@ mod tests {
              \nfacts\n2026-09-04  a71a5000  lantern/relay  The relay pin is fixed\n\
              \nideas\n2026-09-10  a71a5000  lantern/dimmer  A dimmer on the second channel\n\
              \nfollowups\nno trigger  7f3a91c0  Paint the case\n\
+             \nended\n2026-10-08  a71a5000  lantern/fuse  The fuse is 2 A  ended false  \
+             the fuse was removed\n\
              \nproposals\nhygiene  11111111  End the relay fact  about lantern/relay  \
              ended rejected  the relay is still fitted\n"
         );

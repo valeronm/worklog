@@ -319,10 +319,10 @@ latest of those dates is the day to read from.
 `worklog dream --since <date>` lists the jobs, and for each the days from
 that one to today and its units, each with the command that prints its
 packet, `worklog dream hygiene <unit> --since <date>`. A packet holds the
-entries of those days, what is filed on the topic, and the proposals
-already made about any of it or about the topic. Read each unit with the
-command as the index prints it. Units are independent, so each can go to
-a subagent.
+entries of those days, what is filed on the topic, what was filed on it
+and ended in those days, and the proposals already made about any of it or
+about the topic. Read each unit with the command as the index prints it.
+Units are independent, so each can go to a subagent.
 
 The `hygiene` job looks for a document the packet's entries left untrue,
 done or built, and for two documents stating one thing. Open what a

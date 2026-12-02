@@ -16,7 +16,7 @@ use worklog_domain::document::Document;
 use worklog_domain::id::DocumentId;
 use worklog_domain::version::Header;
 use worklog_schema::kind::Role;
-use worklog_schema::{Category, Content, Date, Job, KindOf, Record, Trigger};
+use worklog_schema::{Category, Content, Date, Ending, Job, KindOf, Record, Trigger};
 
 /// Another document as a result refers to it: the id the referring document stores, the
 /// label the document referred to has now, or its short id, and the reason it ended with.
@@ -313,9 +313,7 @@ pub(crate) fn proposal_rows(
         if job.is_some_and(|job| job != proposal.job) {
             continue;
         }
-        let note = (record.ending)
-            .map(|ending| ending.note)
-            .filter(|note| !note.is_empty());
+        let note = record.ending.and_then(note_of);
         rows.push(ProposalRow {
             row,
             created: proposal.created,
@@ -328,6 +326,30 @@ pub(crate) fn proposal_rows(
     }
     rows.sort_by_cached_key(|row| (row.created, row.row.document.short().to_owned()));
     Ok(rows)
+}
+
+fn note_of(ending: Ending) -> Option<String> {
+    Some(ending.note).filter(|note| !note.is_empty())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct EndedRow {
+    pub row: Row,
+    pub on: Date,
+    pub note: Option<String>,
+}
+
+pub(crate) fn ended_rows(shown: Vec<Shown>, since: Date) -> impl Iterator<Item = EndedRow> {
+    shown
+        .into_iter()
+        .filter_map(move |Shown { row, record, .. }| {
+            let ending = record.ending.filter(|ending| ending.on >= since)?;
+            Some(EndedRow {
+                row,
+                on: ending.on,
+                note: note_of(ending),
+            })
+        })
 }
 
 pub(crate) fn by_label<T>(rows: &mut [T], row_of: impl Fn(&T) -> &Row) {

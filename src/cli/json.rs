@@ -159,7 +159,7 @@ mod tests {
         a_proposal_row_holds_its_job_what_it_is_about_and_the_note_it_ended_with:
             Vec<ProposalRow> = proposal_rows,
         a_dream_holds_each_job_s_state_by_type_and_a_window_s_units: Dream = dreams,
-        a_packet_holds_its_window_and_the_five_lists: Packet = packets,
+        a_packet_holds_its_window_and_the_six_lists: Packet = packets,
         a_claim_row_holds_null_for_a_claim_on_no_directory: Vec<ClaimRow> = claims,
         a_fork_row_holds_its_heads_and_null_for_a_row_no_head_reads_as: Vec<ForkRow> = forks,
         a_hit_holds_its_row_and_the_lines_that_matched: Vec<Hit> = hits,
@@ -778,8 +778,11 @@ mod tests {
         let relay = fact(&world, &lantern, "relay", "");
         let dimmer = fact(&world, &lantern, "dimmer", "idea = true\n");
         let bare = followup(&world, &[&lantern], "s", "");
+        let gone = fact(&world, &lantern, "fuse", ENDED_FACT);
         let open = proposal(&world, &[&lantern], "s", &format!("about = \"{relay}\"\n"));
         let on = [to(&lantern, "lantern")];
+        let mut ended_fuse = row(&gone, "fact", "lantern/fuse", &on);
+        ended_fuse["ended"] = json!("false");
         let expected = json!({
             "job": "hygiene",
             "topic": addressed(&lantern, "lantern"),
@@ -806,6 +809,11 @@ mod tests {
                 "due": false,
                 "entry": null,
                 "about": null,
+            }],
+            "ended_in_window": [{
+                "row": ended_fuse,
+                "on": "2026-10-09",
+                "note": "n",
             }],
             "proposals": [{
                 "row": row(&open, "proposal", open.short(), &on),

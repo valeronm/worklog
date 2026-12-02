@@ -11,8 +11,8 @@ use crate::index::Topics;
 use crate::list::{EntryRow, FactRow, newest_entries_first};
 use crate::lookup::{Lookup, Names};
 use crate::rows::{
-    Addressed, Filings, FollowupRow, ProposalRow, by_label, followup_rows, members, proposal_rows,
-    shown,
+    Addressed, EndedRow, Filings, FollowupRow, ProposalRow, by_label, ended_rows, followup_rows,
+    members, proposal_rows, shown,
 };
 use crate::{Failure, ReadDeps, day_given};
 use worklog_domain::id::DocumentId;
@@ -61,6 +61,7 @@ pub struct Packet {
     pub facts: Vec<FactRow>,
     pub ideas: Vec<FactRow>,
     pub followups: Vec<FollowupRow>,
+    pub ended_in_window: Vec<EndedRow>,
     pub proposals: Vec<ProposalRow>,
 }
 
@@ -161,11 +162,12 @@ fn units(reading: &Reading) -> Result<Vec<Unit>, Failure> {
 }
 
 /// One unit's reading over the window from `since` to today: the entries of the window that
-/// list the topic, what is filed on the topic itself and not ended, and the job's proposals
-/// filed on the topic about any of those, about the topic or about no one document, ended ones
-/// included. The topic counts as touched, so a followup touching it is due. A day is taken as
-/// `dream` takes it. Refuses a job with no reading, an address that is not one topic, and a
-/// topic no entry in the window lists.
+/// list the topic, what is filed on the topic itself and not ended, the facts, ideas and
+/// followups filed on it that ended in the window, and the job's proposals filed on the topic
+/// about any of those, about the topic or about no one document, ended ones included. The
+/// topic counts as touched, so a followup touching it is due. A day is taken as `dream` takes
+/// it. Refuses a job with no reading, an address that is not one topic, and a topic no entry
+/// in the window lists.
 pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Packet, Failure> {
     let reading = Reading::of(deps, since)?;
     if !is_built(job) {
@@ -210,9 +212,20 @@ pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Pack
     let open = shown(&reading.topics, &documents, false);
     let followups = followup_rows(&reading.lookup, &reading.topics, open, reading.today, &own)?;
 
+    let mut ended = Vec::new();
+    for kind in [KindOf::Fact, KindOf::Followup] {
+        let documents = held(kind, true)?;
+        let all = shown(&reading.topics, &documents, true);
+        ended.extend(ended_rows(all, reading.since));
+    }
+    ended.sort_by(|a, b| {
+        (b.on, &a.row.label, &a.row.document).cmp(&(a.on, &b.row.label, &b.row.document))
+    });
+
     let listed: BTreeSet<&DocumentId> = (entries.iter().map(|entry| &entry.row.document))
         .chain(facts.iter().chain(&ideas).map(|fact| &fact.row.document))
         .chain(followups.iter().map(|followup| &followup.row.document))
+        .chain(ended.iter().map(|ended| &ended.row.document))
         .chain([&topic])
         .collect();
     let documents = held(KindOf::Proposal, true)?;
@@ -231,6 +244,7 @@ pub fn packet(deps: &ReadDeps, job: Job, unit: &str, since: &str) -> Result<Pack
         facts,
         ideas,
         followups,
+        ended_in_window: ended,
         proposals,
     })
 }
@@ -376,9 +390,12 @@ mod tests {
         let relay = fact(&world, &lantern, "relay", "");
         let dimmer = fact(&world, &lantern, "dimmer", "idea = true\n");
         let old = fact(&world, &lantern, "old-pin", ENDED_FACT);
+        let before = "ended = \"false\"\nended_on = 2026-09-30\nnote = \"n\"\n";
+        let older = fact(&world, &lantern, "older-pin", before);
         let map = fact(&world, &atlas, "map", "");
         let open = followup(&world, &[&lantern], "open", "");
-        followup(&world, &[&lantern], "done", DONE);
+        let earlier = "ended = \"done\"\nended_on = 2026-10-02\nnote = \"\"\n";
+        let done = followup(&world, &[&lantern], "done", earlier);
         let about = |id| format!("about = \"{id}\"\n");
         let weighed = proposal(
             &world,
@@ -389,7 +406,8 @@ mod tests {
         let general = proposal(&world, &[&lantern], "Split the topic", "");
         let merge = proposal(&world, &[&lantern], "Merge the driver", &about(&driver));
         let retire = proposal(&world, &[&lantern], "Retire the topic", &about(&lantern));
-        proposal(&world, &[&lantern], "Reword the old pin", &about(&old));
+        let reword = proposal(&world, &[&lantern], "Reword the old pin", &about(&old));
+        proposal(&world, &[&lantern], "Reword the older pin", &about(&older));
         proposal(&world, &[&lantern], "Redraw the map", &about(&map));
         proposal(&world, &[&atlas], "Merge the two maps", "");
 
@@ -432,7 +450,20 @@ mod tests {
                 .collect::<Vec<_>>(),
             [open]
         );
-        let mut expected = vec![weighed.clone(), general, merge, retire];
+        let ended: Vec<_> = (found.ended_in_window.iter())
+            .map(|ended| {
+                let day = ended.on.to_string();
+                (ended.row.document.clone(), day, ended.note.clone())
+            })
+            .collect();
+        assert_eq!(
+            ended,
+            [
+                (old, "2026-10-09".to_owned(), Some("n".to_owned())),
+                (done, "2026-10-02".to_owned(), None),
+            ]
+        );
+        let mut expected = vec![weighed.clone(), general, merge, retire, reword];
         expected.sort_by(|a, b| a.short().cmp(b.short()));
         let rows: Vec<Row> = found
             .proposals

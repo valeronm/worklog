@@ -36,7 +36,7 @@ pub use lookup::Stored;
 pub use read::{
     activity, check, context, drafts, dream, holdings, list, machines, offer, search, show, usage,
 };
-pub use rows::{Addressed, FollowupRow, ProposalRow, Reference, Row, TriggerShown};
+pub use rows::{Addressed, EndedRow, FollowupRow, ProposalRow, Reference, Row, TriggerShown};
 pub use rules::StaleLink;
 pub use write::{
     amend, bulk, claim, draft, followup, fork, made, proposal, record, save, setup, upgrade,
