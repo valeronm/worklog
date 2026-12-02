@@ -1,9 +1,9 @@
 use std::fmt::Write as _;
 
-use super::{INDENT, Render, line, row_fields};
-use worklog_app::EndedRow;
-use worklog_app::counted;
+use super::listings::followup_fields;
+use super::{INDENT, Render, labels_after, line, row_fields};
 use worklog_app::dream::{Dream, JobState, Packet, Unit};
+use worklog_app::{Addressed, Reference, Row, counted};
 use worklog_schema::Date;
 
 fn unit_line(text: &mut String, job: &str, since: Date, unit: &Unit) {
@@ -45,21 +45,19 @@ impl Render for Dream {
     }
 }
 
-fn ended_rows(rows: &[EndedRow]) -> String {
-    let mut text = String::new();
-    for ended in rows {
-        let mut fields = vec![ended.on.to_string()];
-        fields.extend(row_fields(&ended.row, Vec::new()));
-        fields.extend(ended.note.clone());
-        line(&mut text, &fields);
-    }
-    text
+/// A row filed on several topics appears in the packet of each.
+fn also_on(row: &Row, unit: &Addressed) -> Vec<String> {
+    let others: Vec<Reference> = (row.topics.iter())
+        .filter(|topic| topic.document != unit.document)
+        .cloned()
+        .collect();
+    labels_after("also on", &others).into_iter().collect()
 }
 
+/// `none` tells an empty list from a list left out.
 fn section(text: &mut String, heading: &str, rows: &str) {
-    if !rows.is_empty() {
-        let _ = write!(text, "\n{heading}\n{rows}");
-    }
+    let rows = if rows.is_empty() { "none\n" } else { rows };
+    let _ = write!(text, "\n{heading}\n{rows}");
 }
 
 impl Render for Packet {
@@ -70,8 +68,22 @@ impl Render for Packet {
         section(&mut text, "entries", &self.entries.text());
         section(&mut text, "facts", &self.facts.text());
         section(&mut text, "ideas", &self.ideas.text());
-        section(&mut text, "followups", &self.followups.text());
-        section(&mut text, "ended", &ended_rows(&self.ended_in_window));
+
+        let mut followups = String::new();
+        for followup in &self.followups {
+            let also = also_on(&followup.row, &self.topic);
+            line(&mut followups, &followup_fields(followup, also));
+        }
+        section(&mut text, "followups", &followups);
+
+        let mut ended = String::new();
+        for row in &self.ended_in_window {
+            let mut fields = vec![row.on.to_string()];
+            fields.extend(row_fields(&row.row, also_on(&row.row, &self.topic)));
+            fields.extend(row.note.clone());
+            line(&mut ended, &fields);
+        }
+        section(&mut text, "ended", &ended);
         section(&mut text, "proposals", &self.proposals.text());
         text
     }
@@ -81,10 +93,10 @@ impl Render for Packet {
 mod tests {
     use super::super::testing::{followup, row};
     use super::*;
-    use worklog_app::ProposalRow;
     use worklog_app::dream::{self, JobWork};
     use worklog_app::list::{EntryRow, FactRow};
     use worklog_app::testing::{entry, to, world_with_atlas};
+    use worklog_app::{EndedRow, ProposalRow};
     use worklog_domain::id::DocumentId;
     use worklog_domain::testing::{atlas, lantern};
     use worklog_schema::{Date, Job};
@@ -141,7 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn a_packet_is_its_window_then_a_heading_over_each_list_that_holds_something() {
+    fn a_packet_is_its_window_then_each_list_under_its_heading() {
         let fact = |id: &DocumentId, label: &str, summary: &str, confirmed: &str| FactRow {
             row: row(id, label, summary),
             created: day("2026-08-01"),
@@ -152,9 +164,16 @@ mod tests {
         rejected.ended = Some("rejected".to_owned());
         let mut gone = row(&atlas(), "lantern/fuse", "The fuse is 2 A");
         gone.ended = Some("false".to_owned());
+        let unit = lantern_unit().topic;
+        let filed = vec![to(&unit.document, "lantern"), to(&atlas(), "atlas")];
+        let mut shared = followup("Paint the case", None, false);
+        shared.row.topics.clone_from(&filed);
+        let mut shipped = row(&lantern(), "7f3a91c0", "Ship the case");
+        shipped.ended = Some("done".to_owned());
+        shipped.topics = filed;
         let packet = Packet {
             job: Job::Hygiene,
-            topic: lantern_unit().topic,
+            topic: unit,
             since: day("2026-10-01"),
             until: day("2026-10-09"),
             entries: vec![EntryRow {
@@ -177,12 +196,19 @@ mod tests {
                 "A dimmer on the second channel",
                 "2026-09-10",
             )],
-            followups: vec![followup("Paint the case", None, false)],
-            ended_in_window: vec![EndedRow {
-                row: gone,
-                on: day("2026-10-08"),
-                note: Some("the fuse was removed".to_owned()),
-            }],
+            followups: vec![shared],
+            ended_in_window: vec![
+                EndedRow {
+                    row: gone,
+                    on: day("2026-10-08"),
+                    note: Some("the fuse was removed".to_owned()),
+                },
+                EndedRow {
+                    row: shipped,
+                    on: day("2026-10-02"),
+                    note: None,
+                },
+            ],
             proposals: vec![ProposalRow {
                 row: rejected,
                 created: day("2026-09-04"),
@@ -197,11 +223,28 @@ mod tests {
              \nentries\n2026-10-01  7f3a91c0  2026-10-01-lamp-driver  Wired the lamp driver\n\
              \nfacts\n2026-09-04  a71a5000  lantern/relay  The relay pin is fixed\n\
              \nideas\n2026-09-10  a71a5000  lantern/dimmer  A dimmer on the second channel\n\
-             \nfollowups\nno trigger  7f3a91c0  Paint the case\n\
+             \nfollowups\nno trigger  7f3a91c0  Paint the case  also on atlas\n\
              \nended\n2026-10-08  a71a5000  lantern/fuse  The fuse is 2 A  ended false  \
              the fuse was removed\n\
+             2026-10-02  7f3a91c0  Ship the case  also on atlas  ended done\n\
              \nproposals\nhygiene  11111111  End the relay fact  about lantern/relay  \
              ended rejected  the relay is still fitted\n"
+        );
+
+        let empty = Packet {
+            entries: Vec::new(),
+            facts: Vec::new(),
+            ideas: Vec::new(),
+            followups: Vec::new(),
+            ended_in_window: Vec::new(),
+            proposals: Vec::new(),
+            ..packet
+        };
+        assert_eq!(
+            empty.text(),
+            "hygiene  lantern  2026-10-01 to 2026-10-09\n\
+             \nentries\nnone\n\nfacts\nnone\n\nideas\nnone\n\nfollowups\nnone\n\
+             \nended\nnone\n\nproposals\nnone\n"
         );
     }
 }

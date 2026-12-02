@@ -101,7 +101,7 @@ impl Render for Listed<'_, FollowupRow> {
         let mut text = String::new();
         for followup in self.rows {
             let mut fields = vec![followup.created.to_string()];
-            fields.extend(followup_fields(followup));
+            fields.extend(followup_fields(followup, Vec::new()));
             line(&mut text, &fields);
         }
         text
@@ -120,14 +120,14 @@ fn trigger_words(followup: &FollowupRow) -> String {
     }
 }
 
-fn followup_fields(followup: &FollowupRow) -> Vec<String> {
+pub(super) fn followup_fields(followup: &FollowupRow, between: Vec<String>) -> Vec<String> {
     let mut fields = vec![trigger_words(followup)];
-    fields.extend(row_fields(&followup.row, Vec::new()));
+    fields.extend(row_fields(&followup.row, between));
     fields
 }
 
 pub(super) fn followup_line(text: &mut String, followup: &FollowupRow) {
-    line(text, &followup_fields(followup));
+    line(text, &followup_fields(followup, Vec::new()));
 }
 
 impl Render for Vec<FollowupRow> {
