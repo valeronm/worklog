@@ -10,14 +10,15 @@ use crate::heads::{ended_of, is_forked, label_or_short};
 use crate::index::Topics;
 use crate::lookup::Lookup;
 use crate::rows::{
-    Filings, FollowupRow, Reference, Row, by_label, documents, followup_rows, reading, row, shown,
+    Filings, FollowupRow, ProposalRow, Reference, Row, by_label, documents, followup_rows,
+    proposal_rows, reading, row, shown,
 };
 use crate::rules::{claims_of, claims_placing};
 use crate::{Failure, ReadDeps, day_given};
 use worklog_domain::document::Document;
 use worklog_domain::id::{DocumentId, VersionId};
 use worklog_domain::version::Stamp;
-use worklog_schema::{Claim, Content, Date, KindOf};
+use worklog_schema::{Claim, Content, Date, Job, KindOf};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct TopicRow {
@@ -172,6 +173,10 @@ fn fact_rows(
     Ok(rows)
 }
 
+pub(crate) fn newest_entries_first(rows: &mut [EntryRow]) {
+    rows.sort_by(|a, b| (Reverse(a.date), &a.row.label).cmp(&(Reverse(b.date), &b.row.label)));
+}
+
 /// Newest date first, then by name. Refuses an address that is not one topic, and includes
 /// the entries of its parts. `on` is `YYYY-MM-DD` and keeps the entries dated that day;
 /// anything else is a usage failure.
@@ -194,7 +199,7 @@ pub fn entries(
             _ => None,
         })
         .collect();
-    rows.sort_by(|a, b| (Reverse(a.date), &a.row.label).cmp(&(Reverse(b.date), &b.row.label)));
+    newest_entries_first(&mut rows);
     Ok(rows)
 }
 
@@ -230,6 +235,19 @@ pub fn followups(
     };
     let shown = shown(&topics, &documents, ended);
     followup_rows(&lookup, &topics, shown, today, &BTreeSet::new())
+}
+
+/// Oldest first, then by id; with a topic, those filed on it and on its parts. `job` keeps
+/// the proposals one job made. Refuses an address that is not one topic.
+pub fn proposals(
+    deps: &ReadDeps,
+    topic: Option<&str>,
+    job: Option<Job>,
+    ended: bool,
+) -> Result<Vec<ProposalRow>, Failure> {
+    let (lookup, topics, topic) = reading(deps, topic)?;
+    let documents = documents(&lookup, &topics, KindOf::Proposal, topic.as_ref(), ended)?;
+    proposal_rows(&lookup, shown(&topics, &documents, ended), job)
 }
 
 fn naming_entry(
@@ -369,8 +387,9 @@ mod tests {
     use super::*;
     use crate::rows::TriggerShown;
     use crate::testing::{
-        ENDED, ENDED_FACT, World, claim_fields, entry, fact, fact_fields, followup, head, labels,
-        part_of, referred, refused, to, topic, topic_fields, world, written_at,
+        ENDED, ENDED_FACT, REJECTED, World, claim_fields, entry, fact, fact_fields, followup, head,
+        labels, part_of, proposal, proposal_by, referred, refused, to, topic, topic_fields, world,
+        world_with_atlas, written_at,
     };
     use alloc::borrow::ToOwned;
     use alloc::format;
@@ -393,6 +412,73 @@ mod tests {
         directory: &str,
     ) -> DocumentId {
         world.put("claim", &claim_fields(machine, topic, directory), "\n")
+    }
+
+    #[test]
+    fn proposals_are_listed_oldest_first_by_topic_and_job_with_the_ended_ones_on_request() {
+        let (world, lantern, atlas) = world_with_atlas();
+        let phone = topic(&world, "phone", &part_of(&[&lantern]));
+        let relay = fact(&world, &lantern, "relay", "");
+        let about = format!("about = \"{relay}\"\n");
+        let late = proposal_by(
+            &world,
+            &[&lantern],
+            "hygiene",
+            "2026-10-02",
+            "End the relay fact",
+            &about,
+        );
+        let early = proposal_by(
+            &world,
+            &[&atlas],
+            "capture",
+            "2026-09-20",
+            "Merge the two maps",
+            "",
+        );
+        let on_part = proposal_by(
+            &world,
+            &[&phone],
+            "hygiene",
+            "2026-09-25",
+            "Paint the case",
+            "",
+        );
+        let refused = proposal(&world, &[&lantern], "Drop the fuse idea", REJECTED);
+        let deps = world.deps();
+        let ids = |rows: Vec<ProposalRow>| -> Vec<DocumentId> {
+            rows.into_iter().map(|row| row.row.document).collect()
+        };
+
+        let all = proposals(&deps.read(), None, None, false).unwrap();
+        let shown = all.iter().find(|row| row.row.document == late).unwrap();
+        assert_eq!(shown.about, Some(to(&relay, "lantern/relay")));
+        assert_eq!((shown.job, shown.note.clone()), (Job::Hygiene, None));
+        assert_eq!(ids(all), [early.clone(), on_part.clone(), late.clone()]);
+
+        assert_eq!(
+            ids(proposals(&deps.read(), Some("lantern"), None, false).unwrap()),
+            [on_part.clone(), late.clone()]
+        );
+        assert_eq!(
+            ids(proposals(&deps.read(), None, Some(Job::Hygiene), false).unwrap()),
+            [on_part, late]
+        );
+        assert_eq!(
+            ids(proposals(&deps.read(), None, Some(Job::Capture), false).unwrap()),
+            [early]
+        );
+        assert_eq!(
+            ids(proposals(&deps.read(), None, Some(Job::Feedback), false).unwrap()),
+            []
+        );
+        let with_ended = proposals(&deps.read(), Some("lantern"), None, true).unwrap();
+        let ended = with_ended
+            .iter()
+            .find(|row| row.row.document == refused)
+            .unwrap();
+        assert_eq!(ended.row.ended.as_deref(), Some("rejected"));
+        assert_eq!(ended.note.as_deref(), Some("n"));
     }
 
     #[test]

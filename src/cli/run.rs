@@ -10,11 +10,12 @@ use super::render::{
 };
 use super::{Environment, exit_code, said};
 use worklog_app::followup::{NewFollowup, TriggerArg};
+use worklog_app::proposal::NewProposal;
 use worklog_app::search::Query;
 use worklog_app::show::Linkers;
 use worklog_app::{
-    Deps, Failure, ReadDeps, activity, amend, bulk, check, claim, context, draft, followup, fork,
-    list, save, search, show, usage,
+    Deps, Failure, ReadDeps, activity, amend, bulk, check, claim, context, draft, dream, followup,
+    fork, list, proposal, save, search, show, usage,
 };
 use worklog_domain::usage::Agent;
 use worklog_schema::{Category, Date, KindOf, Reason};
@@ -124,6 +125,27 @@ fn new(
                 trigger,
             };
             output_or_stopped(followup::new_followup(deps, &what), json)?
+        }
+        NewWhat::Proposal {
+            topics,
+            job,
+            about,
+            summary,
+            body,
+            body_file,
+        } => {
+            let topics: Vec<&str> = topics.iter().map(String::as_str).collect();
+            let filed = (body_file.as_deref())
+                .map(|path| environment.given_text(path))
+                .transpose()?;
+            let what = NewProposal {
+                topics: &topics,
+                job: *job,
+                summary: summary.as_deref(),
+                body: body.as_deref().or(filed.as_deref()),
+                about: about.as_deref(),
+            };
+            output_or_stopped(proposal::new_proposal(deps, &what), json)?
         }
     })
 }
@@ -311,6 +333,10 @@ fn read(
             output(&activity::activity(deps, topic.as_deref(), *year)?, json)
         }
         ReadCommand::Check => output(&check::check(deps)?, json),
+        ReadCommand::Dream { job, unit, since } => match (job, unit) {
+            (Some(job), Some(unit)) => output(&dream::packet(deps, *job, unit, since)?, json),
+            _ => output(&dream::dream(deps, since)?, json),
+        },
         ReadCommand::Usage {
             machine,
             since,
@@ -418,6 +444,24 @@ fn listed(deps: &ReadDeps, json: bool, command: &ListCommand) -> Result<Output, 
                 json,
             )
         }
+        ListCommand::Proposals {
+            topic,
+            job,
+            ended,
+            newest,
+            n,
+        } => {
+            let proposals = list::proposals(deps, topic.as_deref(), *job, *ended)?;
+            let of = Category::Kind(KindOf::Proposal);
+            listing(
+                proposals,
+                |proposal| proposal.created,
+                *newest,
+                of,
+                *n,
+                json,
+            )
+        }
         ListCommand::Where { topic, machine } => output(
             &list::where_(deps, topic.as_deref(), machine.as_deref())?,
             json,
@@ -450,7 +494,7 @@ mod tests {
     use crate::cli::render::{CONTEXT_BYTES, DUE, assert_fits};
     use crate::cli::tests::environment;
     use worklog_app::testing::{
-        World, claim_fields, entry, fact, followup, fork, topic, world_with_atlas,
+        World, claim_fields, entry, fact, followup, fork, proposal_by, topic, world_with_atlas,
     };
     use worklog_domain::id::DocumentId;
     use worklog_domain::ports::Usage as _;
@@ -541,6 +585,46 @@ mod tests {
     }
 
     #[test]
+    fn dream_prints_the_index_whose_packet_commands_read_its_window() {
+        let fixture = Fixture::new();
+        entry(&fixture.world, "2026-10-01", "wiring", &[&fixture.lantern]);
+        let index = fixture.text(&["dream", "--since", "2026-10-01"]);
+        assert!(
+            index.starts_with("hygiene  2026-10-01 to 2026-10-09\n"),
+            "{index}"
+        );
+        let command = (index.split('`').nth(1))
+            .and_then(|command| command.strip_prefix("worklog "))
+            .unwrap_or_else(|| panic!("a packet command in {index}"));
+        assert_eq!(command, "dream hygiene lantern --since 2026-10-01");
+        let packet = fixture.text(&command.split(' ').collect::<Vec<_>>());
+        assert!(packet.contains("\nentries\n2026-10-01  "), "{packet}");
+        assert_eq!(
+            usage(fixture.run(&["dream", "--since", "2026-10-10"])),
+            "`2026-10-10` is after today"
+        );
+    }
+
+    #[test]
+    fn dream_needs_a_day_in_both_forms_and_a_job_only_with_its_unit() {
+        let lines: [&[&str]; 3] = [
+            &["dream"],
+            &["dream", "hygiene", "lantern"],
+            &["dream", "hygiene", "--since", "2026-10-01"],
+        ];
+        for line in lines {
+            let Err(error) = Cli::parsed([&[NAME], line].concat()) else {
+                panic!("{line:?} parsed");
+            };
+            assert_eq!(
+                error.kind(),
+                clap::error::ErrorKind::MissingRequiredArgument,
+                "{line:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_move_a_store_problem_stops_prints_what_it_stored_before_it_fails() {
         let Fixture { world, lantern } = Fixture::new();
         fact(&world, &lantern, "relay", "");
@@ -591,6 +675,73 @@ mod tests {
             refused(fixture.run(&["trigger", &id, "touching", "atlas"])),
             "atlas: is not one of the followup's topics"
         );
+    }
+
+    #[test]
+    fn a_new_proposal_is_listed_under_its_topic_and_job_until_it_is_ended() {
+        let fixture = Fixture::new();
+        fact(&fixture.world, &fixture.lantern, "relay", "");
+        let stored = fixture.text(&[
+            "new",
+            "proposal",
+            "--topics",
+            "lantern",
+            "--job",
+            "hygiene",
+            "--about",
+            "lantern/relay",
+            "--summary",
+            "End the relay fact",
+        ]);
+        let id = stored.split(' ').next().expect("an id").to_owned();
+        let row = format!("hygiene  {id}  End the relay fact  about lantern/relay\n");
+        assert_eq!(fixture.text(&["proposals"]), row);
+        assert_eq!(
+            fixture.text(&["proposals", "lantern", "--job", "hygiene"]),
+            row
+        );
+        assert_eq!(fixture.text(&["proposals", "atlas"]), "");
+        assert_eq!(fixture.text(&["proposals", "--job", "capture"]), "");
+
+        fixture.stored(&["end", &id, "rejected", "the relay is still fitted"], &id);
+        assert_eq!(fixture.text(&["proposals"]), "");
+        assert_eq!(
+            fixture.text(&["proposals", "--ended"]),
+            format!(
+                "hygiene  {id}  End the relay fact  about lantern/relay  ended rejected  \
+                 the relay is still fitted\n"
+            )
+        );
+    }
+
+    #[test]
+    fn proposals_newest_first_lead_with_their_day_and_a_cut_notes_what_it_left_out() {
+        let fixture = Fixture::new();
+        let lantern = [&fixture.lantern];
+        let made = |created, summary| {
+            proposal_by(&fixture.world, &lantern, "hygiene", created, summary, "")
+        };
+        let old = made("2026-10-02", "End the relay fact");
+        let new = made("2026-10-05", "Split the topic");
+        let line = |day: &str, id: &DocumentId, summary: &str| {
+            format!("{day}  hygiene  {}  {summary}\n", id.short())
+        };
+        let newest = line("2026-10-05", &new, "Split the topic");
+        assert_eq!(
+            fixture.text(&["proposals", "--newest"]),
+            newest.clone() + &line("2026-10-02", &old, "End the relay fact")
+        );
+        let cut = fixture.run(&["proposals", "--newest", "-n", "1"]).unwrap();
+        assert_eq!(cut.text, newest);
+        assert_eq!(cut.notes, ["left out: 1 proposal"]);
+    }
+
+    #[test]
+    fn a_proposal_s_job_is_one_of_the_four() {
+        let parsed = Cli::parsed([
+            NAME, "new", "proposal", "--topics", "lantern", "--job", "tidying",
+        ]);
+        assert!(parsed.is_err());
     }
 
     #[test]

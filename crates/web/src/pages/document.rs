@@ -4,12 +4,12 @@ use askama::Template;
 
 use super::home::TopicLine;
 use super::links::{Layout, Link, Place, Stamped, Text, doc_href, history_href, marks, with_query};
-use super::listing::{Item, entry_items, fact_items, followup_items, leave_out};
+use super::listing::{Item, entry_items, fact_items, followup_items, leave_out, proposal_items};
 use crate::markdown::{Markup, summary_html, to_html};
 use worklog_app::list::{ClaimRow, EntryRow, FactRow, TopicClaims, TopicRow};
 use worklog_app::show::Linker;
 use worklog_app::show::{FieldItem, ShownDocument, ShownField, ShownVersion};
-use worklog_app::{FollowupRow, Reference};
+use worklog_app::{FollowupRow, ProposalRow, Reference};
 use worklog_render::{ended, unread_notes};
 use worklog_schema::KindOf;
 
@@ -127,16 +127,18 @@ pub enum Section {
     Facts,
     Ideas,
     Followups,
+    Proposals,
     Entries,
     Claims,
 }
 
 impl Section {
-    const ALL: [Section; 6] = [
+    const ALL: [Section; 7] = [
         Section::Parts,
         Section::Facts,
         Section::Ideas,
         Section::Followups,
+        Section::Proposals,
         Section::Entries,
         Section::Claims,
     ];
@@ -154,6 +156,7 @@ impl Section {
             Section::Facts => "facts",
             Section::Ideas => "ideas",
             Section::Followups => "followups",
+            Section::Proposals => "proposals",
             Section::Entries => "entries",
             Section::Claims => "claims",
         }
@@ -165,6 +168,7 @@ impl Section {
             Section::Facts => Some(Place::Facts),
             Section::Ideas => Some(Place::Ideas),
             Section::Followups => Some(Place::Followups),
+            Section::Proposals => Some(Place::Proposals),
             Section::Entries => Some(Place::Entries),
         }
     }
@@ -185,6 +189,7 @@ pub struct Held<'r> {
     pub facts: &'r [FactRow],
     pub ideas: &'r [FactRow],
     pub followups: &'r [FollowupRow],
+    pub proposals: &'r [ProposalRow],
     pub entries: &'r [EntryRow],
     pub claims: &'r TopicClaims,
 }
@@ -277,6 +282,7 @@ impl TopicPage {
             Section::Facts => rows(fact_items(held.facts)),
             Section::Ideas => rows(fact_items(held.ideas)),
             Section::Followups => rows(followup_items(held.followups)),
+            Section::Proposals => rows(proposal_items(held.proposals)),
             Section::Entries => rows(entry_items(held.entries)),
         };
         let claimed = claim_lines(held.claims).len();
@@ -293,6 +299,7 @@ impl TopicPage {
                 Section::Facts => held.facts.len(),
                 Section::Ideas => held.ideas.len(),
                 Section::Followups => held.followups.len(),
+                Section::Proposals => held.proposals.len(),
                 Section::Entries => held.entries.len(),
                 Section::Claims => claimed,
             },

@@ -20,12 +20,14 @@ pub enum Reason {
     Retired,
     Merged,
     Removed,
+    Accepted,
+    Rejected,
     /// A word a newer release writes.
     Other(String),
 }
 
 impl Reason {
-    const KNOWN: [Reason; 10] = [
+    const KNOWN: [Reason; 12] = [
         Reason::False,
         Reason::Moved,
         Reason::Superseded,
@@ -36,6 +38,8 @@ impl Reason {
         Reason::Retired,
         Reason::Merged,
         Reason::Removed,
+        Reason::Accepted,
+        Reason::Rejected,
     ];
 
     #[must_use]
@@ -59,6 +63,8 @@ impl Reason {
             Reason::Retired => "retired",
             Reason::Merged => "merged",
             Reason::Removed => "removed",
+            Reason::Accepted => "accepted",
+            Reason::Rejected => "rejected",
             Reason::Other(word) => word,
         }
     }

@@ -34,11 +34,13 @@ pub mod write;
 
 pub use lookup::Stored;
 pub use read::{
-    activity, check, context, drafts, holdings, list, machines, offer, search, show, usage,
+    activity, check, context, drafts, dream, holdings, list, machines, offer, search, show, usage,
 };
-pub use rows::{Addressed, FollowupRow, Reference, Row, TriggerShown};
+pub use rows::{Addressed, EndedRow, FollowupRow, ProposalRow, Reference, Row, TriggerShown};
 pub use rules::StaleLink;
-pub use write::{amend, bulk, claim, draft, followup, fork, record, save, setup, upgrade};
+pub use write::{
+    amend, bulk, claim, draft, followup, fork, made, proposal, record, save, setup, upgrade,
+};
 
 /// Read access to stored documents, drafts, usage, host state, and the clock.
 ///
@@ -261,7 +263,7 @@ pub struct Written {
     pub label: String,
     pub version: VersionId,
     /// The links no head held that resolve to nothing or to a document that does not read,
-    /// and outside an entry those to an ended document.
+    /// and outside an entry and a proposal those to an ended document.
     pub stale_links: Vec<StaleLink>,
 }
 
@@ -317,9 +319,10 @@ mod tests {
 
     #[test]
     fn a_listing_reads_no_body() {
-        use crate::testing::{DONE, World, entry, fact, followup, topic};
+        use crate::testing::{DONE, World, entry, fact, followup, proposal, topic};
+        use worklog_schema::Job;
         type Listing = fn(&ReadDeps) -> Result<(), Failure>;
-        let listings: [(&str, Listing); 12] = [
+        let listings: [(&str, Listing); 15] = [
             ("topics", |deps| list::topics(deps, None, false).map(drop)),
             ("facts", |deps| list::facts(deps, None, false).map(drop)),
             ("ideas", |deps| list::ideas(deps, None, false).map(drop)),
@@ -329,6 +332,9 @@ mod tests {
             ("followups", |deps| {
                 list::followups(deps, None, true).map(drop)
             }),
+            ("proposals", |deps| {
+                list::proposals(deps, None, None, true).map(drop)
+            }),
             ("forks", |deps| list::forks(deps).map(drop)),
             ("log", |deps| search::log(deps, 10, None).map(drop)),
             ("history", |deps| show::history(deps, "lantern").map(drop)),
@@ -336,6 +342,10 @@ mod tests {
             ("due", |deps| context::due(deps, "/work").map(drop)),
             ("machines", |deps| machines::machines(deps).map(drop)),
             ("check", |deps| check::check(deps).map(drop)),
+            ("dream", |deps| dream::dream(deps, "2026-09-01").map(drop)),
+            ("packet", |deps| {
+                dream::packet(deps, Job::Hygiene, "lantern", "2026-09-01").map(drop)
+            }),
         ];
         for (name, listing) in listings {
             let world = World::new();
@@ -345,6 +355,7 @@ mod tests {
             entry(&world, "2026-09-04", "lamp-driver", &[&lantern]);
             followup(&world, &[&lantern], "open", "");
             followup(&world, &[&lantern], "done", DONE);
+            proposal(&world, &[&lantern], "end the relay pin", "");
             let world = world.counted();
             listing(&world.deps().read()).unwrap_or_else(|failure| panic!("{name}: {failure}"));
             assert_eq!(world.store.bodies(), 0, "{name}");

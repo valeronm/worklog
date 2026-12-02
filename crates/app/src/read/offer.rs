@@ -146,7 +146,7 @@ fn listed(shown: &Shown, today: Date) -> Place {
             let (rank, on) = urgency(followup.trigger.as_ref(), today);
             (rank, on, None, label)
         }
-        Content::Topic(_) | Content::Claim(_) => (0, None, None, label),
+        Content::Topic(_) | Content::Proposal(_) | Content::Claim(_) => (0, None, None, label),
     }
 }
 

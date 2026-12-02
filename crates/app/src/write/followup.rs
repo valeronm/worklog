@@ -1,23 +1,16 @@
 use alloc::borrow::ToOwned;
-use alloc::boxed::Box;
-use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use serde::{Serialize, Serializer};
 use toml::Value;
 
-use crate::draft::{named, open_draft};
 use crate::lookup::Lookup;
 use crate::rules::referencable;
-use crate::save::stepped;
 use crate::write::live::open;
-use crate::{Deps, DraftRef, Failure, Partly, Written, day_given, kind_named, text};
-use worklog_domain::draft::Draft;
+use crate::write::made::{Made, Opening};
+use crate::{Deps, Failure, Partly, Written, day_given, text};
 use worklog_domain::id::DocumentId;
-use worklog_domain::version::Fields;
-use worklog_schema::step::summary_past_limit;
 use worklog_schema::{Content, KindOf};
 
 pub enum TriggerArg<'a> {
@@ -33,21 +26,6 @@ pub struct NewFollowup<'a> {
     pub entry: Option<&'a str>,
     pub about: Option<&'a str>,
     pub trigger: Option<TriggerArg<'a>>,
-}
-
-#[derive(Debug)]
-pub enum Made {
-    Written(Written),
-    Draft(DraftRef),
-}
-
-impl Serialize for Made {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Made::Written(written) => written.serialize(serializer),
-            Made::Draft(draft) => draft.serialize(serializer),
-        }
-    }
 }
 
 const TRIGGER_KEYS: [&str; 3] = ["look_again", "why", "touching"];
@@ -80,78 +58,30 @@ fn touched(lookup: &Lookup, address: &str, topics: &[DocumentId]) -> Result<Stri
 /// Stored at once when a summary is given, otherwise opened as a draft. A summary past the
 /// limit is refused with a draft kept, so the body given with it is not lost.
 pub fn new_followup(deps: &Deps, what: &NewFollowup) -> Result<Made, Partly<Made>> {
-    if what.topics.is_empty() {
-        return Err(Failure::Usage("a followup names a topic".to_owned()).into());
-    }
-    if what.body.is_some() && what.summary.is_none() {
-        let body_alone = "a body is given with a summary; without one it is written in the draft";
-        return Err(Failure::Usage(body_alone.to_owned()).into());
-    }
-    let lookup = Lookup::new(deps.read().store);
-    let topics = what
-        .topics
-        .iter()
-        .map(|topic| lookup.one(topic))
-        .collect::<Result<Vec<_>, _>>()?;
+    let opening = Opening::new(deps, KindOf::Followup, what.topics, what.summary, what.body)?;
+    let lookup = &opening.lookup;
     let entry = what.entry.map(|entry| lookup.one(entry)).transpose()?;
     let about = what.about.map(|about| lookup.one(about)).transpose()?;
-    let past_limit = what.summary.and_then(summary_past_limit);
-    let shown = what.summary.is_none() || past_limit.is_some();
-    let reference = |id: &DocumentId| {
-        if shown {
-            named(&lookup, id)
-        } else {
-            Ok(id.to_string())
-        }
-    };
-    let mut fields = Fields::new();
-    let held = topics
-        .iter()
-        .map(&reference)
-        .collect::<Result<Vec<_>, _>>()?;
-    fields.insert(
-        "topics".to_owned(),
-        Value::Array(held.into_iter().map(text).collect()),
-    );
+    let mut fields = opening.fields()?;
     if let Some(entry) = &entry {
-        fields.insert("entry".to_owned(), text(reference(entry)?));
+        fields.insert("entry".to_owned(), text(opening.reference(entry)?));
     }
     if let Some(about) = &about {
-        fields.insert("about".to_owned(), text(reference(about)?));
+        fields.insert("about".to_owned(), text(opening.reference(about)?));
     }
     if let Some(trigger) = &what.trigger {
         let touching = |address: &str| {
-            if shown {
-                named(&lookup, &lookup.one(address)?)
+            if opening.shown() {
+                opening.reference(&lookup.one(address)?)
             } else {
-                touched(&lookup, address, &topics)
+                touched(lookup, address, &opening.topics)
             }
         };
         for (key, value) in trigger_fields(trigger, touching)? {
             fields.insert(key.to_owned(), value);
         }
     }
-    fields.insert("summary".to_owned(), text(what.summary.unwrap_or_default()));
-    let kind = kind_named(KindOf::Followup);
-    let id = deps.ids.mint().map_err(Failure::from)?;
-    let body = match what.body.map(str::trim) {
-        Some(body) if !body.is_empty() => format!("\n{body}\n"),
-        _ => "\n".to_owned(),
-    };
-    if shown {
-        let label = format!("new {kind}");
-        let draft = open_draft(deps, Draft::first(id, kind, fields, body))?;
-        let Some(past_limit) = past_limit else {
-            return Ok(Made::Draft(draft));
-        };
-        let kept = format!("{past_limit}; nothing is stored, and a draft holds what was given");
-        return Err(Partly {
-            done: Some(Box::new(Made::Draft(draft))),
-            failure: Failure::at(label, kept),
-        });
-    }
-    let admitted = stepped(deps, &lookup, &id, &kind, &fields, &body, "new")?;
-    Ok(Made::Written(admitted.store(deps)?))
+    opening.make(deps, fields)
 }
 
 pub fn set_trigger(deps: &Deps, address: &str, trigger: &TriggerArg) -> Result<Written, Failure> {
@@ -178,8 +108,10 @@ mod tests {
     use crate::heads::read_or_skip;
     use crate::save::save;
     use crate::testing::{World, head, refused, world_with_atlas};
+    use alloc::format;
     use worklog_domain::id::DocumentId;
     use worklog_domain::ports::{Drafts, DraftsRead};
+    use worklog_domain::version::Fields;
     use worklog_schema::{Content, Trigger};
 
     fn followup(world: &World, id: &DocumentId) -> worklog_schema::Followup {

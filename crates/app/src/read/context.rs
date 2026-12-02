@@ -13,7 +13,7 @@ use crate::lookup::Lookup;
 use crate::machines::PLACEHOLDER;
 use crate::rows::{
     Filed, Filings, FollowupRow, Reference, Row, by_label, filed, filed_by_topic, followup_rows,
-    is_idea, row, shown,
+    is_idea, members, row, shown,
 };
 use crate::rules::claims_of;
 use crate::{Failure, ReadDeps};
@@ -35,6 +35,8 @@ pub struct Context {
     pub due: Vec<FollowupRow>,
     /// The open followups filed on a loaded topic that counts and not due.
     pub open_count: usize,
+    /// The open proposals filed on a loaded topic.
+    pub proposal_count: usize,
     /// The forked ones among the claims that loaded a topic, the loaded topics, their facts
     /// and ideas, and the followups in `due` or counted in `open_count`, by label.
     pub forks: Vec<Row>,
@@ -254,11 +256,14 @@ pub fn context(deps: &ReadDeps, directory: &str) -> Result<Context, Failure> {
 
     by_label(&mut forks, |fork| fork);
     forks.dedup_by(|a, b| a.document == b.document);
+    let loaded: BTreeSet<DocumentId> = loaded.into_iter().collect();
+    let proposal_count = members(lookup, KindOf::Proposal, &loaded, false)?.len();
     Ok(Context {
         machine: topics.reference(machine),
         directory: directory.to_string(),
         topics: shown_topics,
         open_count: waiting.len(),
+        proposal_count,
         due,
         forks,
         draft_count: deps.drafts.documents()?.len(),
@@ -428,8 +433,8 @@ mod tests {
     use crate::machines::PLACEHOLDER;
     use crate::rows::TriggerShown;
     use crate::testing::{
-        ENDED, ENDED_FACT, World, claim_fields, fact, followup, fork, head, labels, part_of,
-        refused, to, topic, topic_fields, uses, world, world_of,
+        ENDED, ENDED_FACT, REJECTED, World, claim_fields, fact, followup, fork, head, labels,
+        part_of, proposal, refused, to, topic, topic_fields, uses, world, world_of,
     };
     use alloc::format;
     use worklog_domain::draft::Draft;
@@ -1390,8 +1395,8 @@ mod tests {
 
     #[test]
     fn the_store_is_scanned_the_same_whatever_the_number_of_topics_and_parts() {
-        assert_eq!(scans_for(1, 1), 4);
-        assert_eq!(scans_for(3, 5), 4);
+        assert_eq!(scans_for(1, 1), 5);
+        assert_eq!(scans_for(3, 5), 5);
     }
 
     fn here(world: &World, directory: &str) -> Vec<FollowupRow> {
@@ -1572,7 +1577,19 @@ mod tests {
 
     #[test]
     fn what_is_due_under_parts_costs_no_scan_more_whatever_their_number() {
-        assert_eq!(due_scans_for(1), (4, 3));
-        assert_eq!(due_scans_for(6), (4, 3));
+        assert_eq!(due_scans_for(1), (5, 3));
+        assert_eq!(due_scans_for(6), (5, 3));
+    }
+
+    #[test]
+    fn the_open_proposals_on_the_loaded_topics_are_counted_once_each() {
+        let (world, [lantern, atlas, phone]) = world_of(["lantern", "atlas", "phone"]);
+        claim(&world, &lantern, "/work");
+        world.amend(&lantern, &topic_fields("lantern", &uses(&[&atlas])), "\n");
+        proposal(&world, &[&lantern, &atlas], "End the relay fact", "");
+        proposal(&world, &[&atlas], "Merge the two maps", "");
+        proposal(&world, &[&lantern], "Drop the fuse idea", REJECTED);
+        proposal(&world, &[&phone], "Not loaded here", "");
+        assert_eq!(at(&world, "/work").proposal_count, 2);
     }
 }

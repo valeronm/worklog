@@ -279,7 +279,7 @@ enum Source {
     Triggers,
 }
 
-const SOURCED: [(&str, &[&str], Source); 37] = [
+const SOURCED: [(&str, &[&str], Source); 41] = [
     (
         "new followup topics",
         &["new", "followup", "--topics", ""],
@@ -298,6 +298,16 @@ const SOURCED: [(&str, &[&str], Source); 37] = [
     (
         "new followup about",
         &["new", "followup", "--topics", "lantern", "--about", ""],
+        Source::Documents,
+    ),
+    (
+        "new proposal topics",
+        &["new", "proposal", "--topics", ""],
+        Source::Topics,
+    ),
+    (
+        "new proposal about",
+        &["new", "proposal", "--topics", "lantern", "--about", ""],
         Source::Documents,
     ),
     ("checkout target", &["checkout", ""], Source::Writable),
@@ -337,6 +347,7 @@ const SOURCED: [(&str, &[&str], Source); 37] = [
         Source::Topics,
     ),
     ("activity topic", &["activity", ""], Source::Topics),
+    ("dream unit", &["dream", "hygiene", ""], Source::Topics),
     (
         "usage machine",
         &["usage", "--machine", ""],
@@ -351,6 +362,7 @@ const SOURCED: [(&str, &[&str], Source); 37] = [
         &["followups", ""],
         Source::TopicsAndEntries,
     ),
+    ("proposals topic", &["proposals", ""], Source::Topics),
     ("where topic", &["where", ""], Source::Topics),
     (
         "where machine",
@@ -361,7 +373,7 @@ const SOURCED: [(&str, &[&str], Source); 37] = [
 
 const REASONS: &str = "retired\ttopic\nmerged\ttopic, entry\nfalse\tfact\nmoved\tfact\n\
                        superseded\tfact\nbuilt\tidea\nabandoned\tidea\nremoved\tentry, claim\n\
-                       done\tfollowup\ndropped\tfollowup\n";
+                       done\tfollowup\ndropped\tfollowup\naccepted\tproposal\nrejected\tproposal\n";
 
 #[test]
 fn each_argument_is_completed_from_the_list_its_command_takes_and_a_tab_writes_nothing() {

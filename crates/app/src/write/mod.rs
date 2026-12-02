@@ -5,6 +5,8 @@ pub mod draft;
 pub mod followup;
 pub mod fork;
 pub(crate) mod live;
+pub mod made;
+pub mod proposal;
 pub mod record;
 pub mod save;
 pub mod setup;

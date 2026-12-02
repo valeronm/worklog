@@ -6,9 +6,9 @@
 //! is that word alone. A value that is absent is `null` under its key. An id is written in
 //! full, a version's with its algorithm, a time as RFC 3339 and a date as `YYYY-MM-DD`.
 //!
-//! `Made`, what `new followup` gives, is the one enum with no `type` key: it is the stored
-//! version or the opened draft itself, as the command that only stores or only opens prints
-//! it.
+//! `Made`, what `new followup` and `new proposal` give, is the one enum with no `type` key: it
+//! is the stored version or the opened draft itself, as the command that only stores or only
+//! opens prints it.
 //!
 //! A document's id is under `document`, as a value's own id and as a reference alike, and a
 //! version's id under `version` where the value is that version. A reference to another
@@ -47,21 +47,23 @@ mod tests {
     use worklog_app::context::Context;
     use worklog_app::draft::ShownDraft;
     use worklog_app::drafts::DraftRow;
-    use worklog_app::followup::{Made, NewFollowup, TriggerArg};
+    use worklog_app::dream::{Dream, Packet};
+    use worklog_app::followup::{NewFollowup, TriggerArg};
     use worklog_app::list::{ClaimRow, EntryRow, FactRow, ForkRow, TopicRow};
     use worklog_app::machines::PLACEHOLDER;
+    use worklog_app::made::Made;
     use worklog_app::search::{Hit, Log, Query};
     use worklog_app::show::{Diff, History, Shown};
     use worklog_app::testing::{
-        ENDED as RETIRED, ENDED_FACT, NOW, World, claim_fields, entry, fact, fact_fields, followup,
-        fork, head, head_id, part_of, topic, topic_fields, uses, world, world_with_atlas,
-        written_at,
+        ENDED as RETIRED, ENDED_FACT, NOW, REJECTED, World, claim_fields, entry, fact, fact_fields,
+        followup, fork, head, head_id, part_of, proposal, topic, topic_fields, uses, world,
+        world_with_atlas, written_at,
     };
     use worklog_app::upgrade::{Checked, Upgrade};
     use worklog_app::usage::MachineUsage;
     use worklog_app::{
-        DraftRef, FollowupRow, Written, amend, bulk, check, context, draft, followup as followups,
-        list, search, setup, show, upgrade, usage,
+        DraftRef, FollowupRow, ProposalRow, Written, amend, bulk, check, context, draft, dream,
+        followup as followups, list, search, setup, show, upgrade, usage,
     };
     use worklog_domain::id::{DocumentId, VersionId};
     use worklog_domain::ports::Usage as _;
@@ -154,6 +156,10 @@ mod tests {
         an_activity_holds_its_span_and_the_days_holding_an_entry: Activity = activities,
         a_followup_row_holds_its_trigger_by_type_and_null_for_what_it_lacks: Vec<FollowupRow> =
             followup_rows,
+        a_proposal_row_holds_its_job_what_it_is_about_and_the_note_it_ended_with:
+            Vec<ProposalRow> = proposal_rows,
+        a_dream_holds_each_job_s_state_by_type_and_a_window_s_units: Dream = dreams,
+        a_packet_holds_its_window_and_the_six_lists: Packet = packets,
         a_claim_row_holds_null_for_a_claim_on_no_directory: Vec<ClaimRow> = claims,
         a_fork_row_holds_its_heads_and_null_for_a_row_no_head_reads_as: Vec<ForkRow> = forks,
         a_hit_holds_its_row_and_the_lines_that_matched: Vec<Hit> = hits,
@@ -361,7 +367,7 @@ mod tests {
         assert_eq!(value(printed(&kind)), json!("gadget"));
         assert_eq!(
             value(printed(&KindOf::ALL)),
-            json!(["topic", "fact", "entry", "followup", "claim"])
+            json!(["topic", "fact", "entry", "followup", "proposal", "claim"])
         );
         let directory = Directory::on_host("/home/desk/projects/lantern", Some("/home/desk"));
         assert_eq!(
@@ -701,6 +707,130 @@ mod tests {
                 year,
             ),
         ]
+    }
+
+    fn proposal_rows() -> Vec<(Vec<ProposalRow>, Value)> {
+        let (world, lantern) = world();
+        let relay = fact(&world, &lantern, "relay", "");
+        let open = proposal(&world, &[&lantern], "s", &format!("about = \"{relay}\"\n"));
+        let refused = proposal(&world, &[&lantern], "s", REJECTED);
+        let on = [to(&lantern, "lantern")];
+        let mut rows = vec![
+            json!({
+                "row": row(&open, "proposal", open.short(), &on),
+                "created": "2026-09-04",
+                "job": "hygiene",
+                "about": to(&relay, "lantern/relay"),
+                "note": null,
+            }),
+            json!({
+                "row": with(row(&refused, "proposal", refused.short(), &on), "ended", json!("rejected")),
+                "created": "2026-09-04",
+                "job": "hygiene",
+                "about": null,
+                "note": "n",
+            }),
+        ];
+        if refused.short() < open.short() {
+            rows.swap(0, 1);
+        }
+        let listed = list::proposals(&world.deps().read(), None, None, true).unwrap();
+        vec![(listed, Value::Array(rows))]
+    }
+
+    fn addressed(id: &DocumentId, label: &str) -> Value {
+        json!({"document": id, "label": label, "ended": null, "address": label})
+    }
+
+    fn dreams() -> Vec<(Dream, Value)> {
+        let (world, lantern) = world();
+        entry(&world, "2026-10-08", "wiring", &[&lantern]);
+        fact(&world, &lantern, "relay", "");
+        let unit = json!({
+            "topic": addressed(&lantern, "lantern"),
+            "entry_count": 1,
+            "fact_count": 1,
+            "idea_count": 0,
+            "followup_count": 0,
+        });
+        let unbuilt = |job: &str| json!({"job": job, "state": {"type": "not_built"}});
+        let expected = json!({"jobs": [
+            {
+                "job": "hygiene",
+                "state": {
+                    "type": "window",
+                    "since": "2026-10-01",
+                    "until": "2026-10-09",
+                    "units": [unit],
+                },
+            },
+            unbuilt("capture"),
+            unbuilt("feedback"),
+            unbuilt("synthesis"),
+        ]});
+        let found = dream::dream(&world.deps().read(), "2026-10-01").unwrap();
+        vec![(found, expected)]
+    }
+
+    fn packets() -> Vec<(Packet, Value)> {
+        let (world, lantern) = world();
+        let wiring = entry(&world, "2026-10-08", "wiring", &[&lantern]);
+        let relay = fact(&world, &lantern, "relay", "");
+        let dimmer = fact(&world, &lantern, "dimmer", "idea = true\n");
+        let bare = followup(&world, &[&lantern], "s", "");
+        let gone = fact(&world, &lantern, "fuse", ENDED_FACT);
+        let open = proposal(&world, &[&lantern], "s", &format!("about = \"{relay}\"\n"));
+        let on = [to(&lantern, "lantern")];
+        let mut ended_fuse = row(&gone, "fact", "lantern/fuse", &on);
+        ended_fuse["ended"] = json!("false");
+        let expected = json!({
+            "job": "hygiene",
+            "topic": addressed(&lantern, "lantern"),
+            "since": "2026-10-01",
+            "until": "2026-10-09",
+            "entries": [{
+                "row": row(&wiring, "entry", "2026-10-08-wiring", &on),
+                "date": "2026-10-08",
+            }],
+            "facts": [{
+                "row": row(&relay, "fact", "lantern/relay", &on),
+                "created": "2026-09-04",
+                "confirmed": "2026-09-04",
+            }],
+            "ideas": [{
+                "row": row(&dimmer, "fact", "lantern/dimmer", &on),
+                "created": "2026-09-04",
+                "confirmed": "2026-09-04",
+            }],
+            "followups": [{
+                "row": row(&bare, "followup", bare.short(), &on),
+                "created": "2026-09-04",
+                "trigger": null,
+                "due": false,
+                "entry": null,
+                "about": null,
+            }],
+            "ended_in_window": [{
+                "row": ended_fuse,
+                "on": "2026-10-09",
+                "note": "n",
+            }],
+            "proposals": [{
+                "row": row(&open, "proposal", open.short(), &on),
+                "created": "2026-09-04",
+                "job": "hygiene",
+                "about": to(&relay, "lantern/relay"),
+                "note": null,
+            }],
+        });
+        let found = dream::packet(
+            &world.deps().read(),
+            worklog_schema::Job::Hygiene,
+            "lantern",
+            "2026-10-01",
+        )
+        .unwrap();
+        vec![(found, expected)]
     }
 
     fn followup_rows() -> Vec<(Vec<FollowupRow>, Value)> {
@@ -1404,6 +1534,7 @@ mod tests {
                 "about": null,
             }],
             "open_count": 1,
+            "proposal_count": 0,
             "forks": [],
             "draft_count": 0,
             "machine_needs_summary": false,

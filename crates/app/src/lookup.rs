@@ -239,7 +239,7 @@ fn hold(holders: &mut BTreeMap<Held, Vec<Candidate>>, id: &DocumentId, record: &
             Content::Topic(_) => Held::Topic(name.clone()),
             Content::Fact(fact) => Held::Fact(fact.topic.clone(), name.clone()),
             Content::Entry(entry) => Held::Entry(entry.date, name.clone()),
-            Content::Followup(_) | Content::Claim(_) => return,
+            Content::Followup(_) | Content::Proposal(_) | Content::Claim(_) => return,
         };
         if let Some(holds) = holds(record, name) {
             let id = id.clone();

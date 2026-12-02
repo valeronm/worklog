@@ -12,6 +12,7 @@ the file format they share.
 | `fact` | one thing that is true now, filed under one topic; an idea is a fact flagged as one |
 | `entry` | one piece of work as it was done, dated |
 | `followup` | open work, filed under one or more topics |
+| `proposal` | a change for someone to weigh, found by a dream pass: an agent session that reads the store for what later work left untrue, done or built |
 | `claim` | a topic placed in a directory of one machine |
 
 A version's `kind` is one of these words. A store may hold documents of a
@@ -33,7 +34,7 @@ A name is lowercase ASCII letters, digits and hyphens, with at least one
 letter and no hyphen at either end. It does not open with a date and is
 not shaped as a document id, so an address reads one way.
 
-A followup and a claim have no name and are taken by id.
+A followup, a proposal and a claim have no name and are taken by id.
 
 A name is unique among the documents that are not ended in its scope: the
 store for a topic, the topic for a fact, the date for an entry. A renamed
@@ -65,7 +66,7 @@ refused: `created`, `former_names`, and the ending below. A field marked
 ## Topic
 
 What a subject is, and which other topics a session about it also needs.
-Facts, entries, followups and claims are filed under topics.
+Facts, entries, followups, proposals and claims are filed under topics.
 
 | field | presence | meaning |
 | --- | --- | --- |
@@ -135,6 +136,19 @@ An open followup carries one trigger: `look_again` with `why`, or
 `touching`. One whose document already has a head with neither may keep
 none; it is never due and is found by listing.
 
+## Proposal
+
+| field | presence | meaning |
+| --- | --- | --- |
+| `created` | always, once | the day it was made |
+| `topics` | always | the topics it is filed under, at least one |
+| `job` | always, once | the job that found it: `hygiene`, `capture`, `feedback` or `synthesis` |
+| `about` | if set, once | the document it would change, of any kind |
+
+The summary is the proposed change in one line, and the body holds the
+change in full and the evidence for it. `topics` holds each topic open, as
+a followup's does.
+
 ## Claim
 
 `claim` makes one and `unclaim` ends it; a claim is not edited and not
@@ -163,7 +177,7 @@ is reopened.
 | `ended` | always | the reason, a word |
 | `ended_on` | always | the day |
 | `ended_by` | if set | the document that ended it |
-| `note` | if set | why; only `done` goes without one |
+| `note` | if set | why; only `done` and `accepted` go without one |
 
 | kind | reasons |
 | --- | --- |
@@ -172,12 +186,14 @@ is reopened.
 | idea | `built`, `abandoned` |
 | entry | `removed`, `merged` |
 | followup | `done`, `dropped` |
+| proposal | `accepted`, `rejected` |
 | claim | `removed` |
 
-A topic does not end while a fact, a followup, a claim or another topic
-that is not ended holds it. A reference made by a write has to lead to a
-document of the right kind that is not ended, except a followup's `entry`
-and `about`, which may lead to an ended one.
+A topic does not end while a fact, a followup, a proposal, a claim or
+another topic that is not ended holds it. A reference made by a write has
+to lead to a document of the right kind that is not ended, except a
+followup's `entry` and `about` and a proposal's `about`, which may lead to
+an ended one.
 
 ## Links
 
@@ -199,22 +215,24 @@ meant; a link a head already holds is not checked again.
 
 `check` reads the links of each topic, fact and followup that is not
 ended, and gives a notice for one that leads nowhere or to an ended
-document. An entry's links are citations of what was true on its date and
-are not checked. A save notes each link no head held that leads nowhere,
-an entry's too, and outside an entry each one to an ended document. A page
-shows every link to a document that has ended struck through, in an entry
-too.
+document. It gives one too for an open proposal about an ended document.
+An entry's links are citations of what was true on its date, and a
+proposal's of the evidence it was made on, so neither is checked. A save
+notes each link no head held that leads nowhere, an entry's and a
+proposal's too, and from the other kinds each one to an ended document. A
+page shows every link to a document that has ended struck through, in an
+entry too.
 
 A document is linked from each other document that links it or holds
 its id in a field other than the topics it is filed under and its
 machine: a topic's `part_of` and `uses`, a followup's `entry`, `about`
-and `touching`, and `ended_by`. A fork links what its heads that are not
-ended link, as it is filed where they file it. `show` lists
-those that are not ended, and with `--ended` the rest, and counts the
-entries among them; a document's page lists them all, the entries apart.
-An ending notes those that are not ended, the entries left out.
-A topic's page lists none, since its parts and what is filed on it have
-tabs of their own.
+and `touching`, a proposal's `about`, and `ended_by`. A fork links what
+its heads that are not ended link, as it is filed where they file it.
+`show` lists those that are not ended, and with `--ended` the rest, and
+counts the entries among them; a document's page lists them all, the
+entries apart. An ending notes those that are not ended, leaving out an
+entry or a proposal that only links it. A topic's page lists none, since
+its parts and what is filed on it have tabs of their own.
 
 ## What a session reaches
 

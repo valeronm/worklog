@@ -1,4 +1,4 @@
-//! The five kinds of document and the fields each carries.
+//! The kinds of document and the fields each carries.
 
 use alloc::borrow::ToOwned;
 use alloc::string::{String, ToString};
@@ -19,6 +19,7 @@ pub enum KindOf {
     Fact,
     Entry,
     Followup,
+    Proposal,
     Claim,
 }
 
@@ -144,17 +145,22 @@ const FOLLOWUP_REFERENCES: [Reference; 4] = [
     reference("about", None, false, false),
     reference("touching", TOPIC, true, true),
 ];
+const PROPOSAL_REFERENCES: [Reference; 2] = [
+    reference("topics", TOPIC, true, true).filed(),
+    reference("about", None, false, false),
+];
 const CLAIM_REFERENCES: [Reference; 2] = [
     reference("machine", TOPIC, true, true).of_machine(),
     reference("topic", TOPIC, true, true).filed(),
 ];
 
 impl KindOf {
-    pub const ALL: [KindOf; 5] = [
+    pub const ALL: [KindOf; 6] = [
         KindOf::Topic,
         KindOf::Fact,
         KindOf::Entry,
         KindOf::Followup,
+        KindOf::Proposal,
         KindOf::Claim,
     ];
 
@@ -165,6 +171,7 @@ impl KindOf {
             KindOf::Fact => "fact",
             KindOf::Entry => "entry",
             KindOf::Followup => "followup",
+            KindOf::Proposal => "proposal",
             KindOf::Claim => "claim",
         }
     }
@@ -178,6 +185,7 @@ impl KindOf {
             KindOf::Fact => &[Reason::False, Reason::Moved, Reason::Superseded],
             KindOf::Entry => &[Reason::Removed, Reason::Merged],
             KindOf::Followup => &[Reason::Done, Reason::Dropped],
+            KindOf::Proposal => &[Reason::Accepted, Reason::Rejected],
             KindOf::Claim => &[Reason::Removed],
         }
     }
@@ -201,6 +209,7 @@ impl KindOf {
             KindOf::Fact => "facts",
             KindOf::Entry => "entries",
             KindOf::Followup => "followups",
+            KindOf::Proposal => "proposals",
             KindOf::Claim => "claims",
         }
     }
@@ -212,6 +221,7 @@ impl KindOf {
             KindOf::Fact => &FACT_REFERENCES,
             KindOf::Entry => &ENTRY_REFERENCES,
             KindOf::Followup => &FOLLOWUP_REFERENCES,
+            KindOf::Proposal => &PROPOSAL_REFERENCES,
             KindOf::Claim => &CLAIM_REFERENCES,
         }
     }
@@ -249,6 +259,7 @@ impl KindOf {
             KindOf::Topic | KindOf::Fact => &["created"],
             KindOf::Entry => &["date", "machine"],
             KindOf::Followup => &["created", "entry", "about"],
+            KindOf::Proposal => &["created", "job", "about"],
             KindOf::Claim => &["machine", "topic", "directory"],
         }
     }
@@ -313,6 +324,49 @@ pub struct Followup {
     pub summary: String,
 }
 
+/// The part of a dream pass that made a proposal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Job {
+    Hygiene,
+    Capture,
+    Feedback,
+    Synthesis,
+}
+
+impl Job {
+    pub const ALL: [Job; 4] = [Job::Hygiene, Job::Capture, Job::Feedback, Job::Synthesis];
+
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Job::Hygiene => "hygiene",
+            Job::Capture => "capture",
+            Job::Feedback => "feedback",
+            Job::Synthesis => "synthesis",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Job> {
+        Job::ALL.into_iter().find(|job| job.word() == word)
+    }
+}
+
+impl Serialize for Job {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.word())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proposal {
+    pub created: Date,
+    pub topics: Vec<DocumentId>,
+    pub job: Job,
+    pub about: Option<DocumentId>,
+    pub summary: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Claim {
     pub machine: DocumentId,
@@ -327,6 +381,7 @@ pub enum Content {
     Fact(Fact),
     Entry(Entry),
     Followup(Followup),
+    Proposal(Proposal),
     Claim(Claim),
 }
 
@@ -338,6 +393,7 @@ impl Content {
             Content::Fact(fact) => Some(&fact.summary),
             Content::Entry(entry) => Some(&entry.summary),
             Content::Followup(followup) => Some(&followup.summary),
+            Content::Proposal(proposal) => Some(&proposal.summary),
             Content::Claim(_) => None,
         }
     }
@@ -418,6 +474,24 @@ fn content(kind: KindOf, reader: &mut Reader) -> Result<Content, SchemaError> {
                 summary: reader.line("summary")?,
             })
         }
+        KindOf::Proposal => {
+            let created = reader.date("created")?;
+            let topics = reader.ids("topics")?;
+            if topics.is_empty() {
+                return Err(SchemaError::field("topics", "names no topic"));
+            }
+            let word = reader.line("job")?;
+            let job = Job::parse(&word).ok_or_else(|| {
+                SchemaError::field("job", "is not hygiene, capture, feedback or synthesis")
+            })?;
+            Content::Proposal(Proposal {
+                created,
+                topics,
+                job,
+                about: reader.optional_id("about")?,
+                summary: reader.line("summary")?,
+            })
+        }
         KindOf::Claim => Content::Claim(Claim {
             machine: reader.id("machine")?,
             topic: reader.id("topic")?,
@@ -433,7 +507,7 @@ impl Content {
             Content::Topic(topic) => Some((&topic.name, &topic.former_names)),
             Content::Fact(fact) => Some((&fact.name, &fact.former_names)),
             Content::Entry(entry) => Some((&entry.name, &entry.former_names)),
-            Content::Followup(_) | Content::Claim(_) => None,
+            Content::Followup(_) | Content::Proposal(_) | Content::Claim(_) => None,
         }
     }
 
@@ -442,7 +516,7 @@ impl Content {
             Content::Topic(topic) => Some(&mut topic.former_names),
             Content::Fact(fact) => Some(&mut fact.former_names),
             Content::Entry(entry) => Some(&mut entry.former_names),
-            Content::Followup(_) | Content::Claim(_) => None,
+            Content::Followup(_) | Content::Proposal(_) | Content::Claim(_) => None,
         }
     }
 
@@ -453,6 +527,7 @@ impl Content {
             Content::Fact(_) => KindOf::Fact,
             Content::Entry(_) => KindOf::Entry,
             Content::Followup(_) => KindOf::Followup,
+            Content::Proposal(_) => KindOf::Proposal,
             Content::Claim(_) => KindOf::Claim,
         }
     }
@@ -502,6 +577,12 @@ impl Content {
                 }
                 .text("summary", &followup.summary)
             }
+            Content::Proposal(proposal) => writer
+                .date("created", proposal.created)
+                .ids("topics", &proposal.topics)
+                .text("job", proposal.job.word())
+                .optional_id("about", proposal.about.as_ref())
+                .text("summary", &proposal.summary),
             Content::Claim(claim) => writer
                 .id("machine", &claim.machine)
                 .id("topic", &claim.topic)
@@ -529,8 +610,8 @@ impl Record {
         .done()
     }
 
-    /// Refuses a second ending, a reason of another kind, and an empty
-    /// note for any reason but done.
+    /// Refuses a second ending, a reason of another kind, and an empty note for any reason but
+    /// done and accepted.
     pub fn end(self, ending: Ending) -> Result<Record, SchemaError> {
         if self.ending.is_some() {
             return Err(SchemaError::Ended);
@@ -541,7 +622,8 @@ impl Record {
                 kind: self.content.kind().word(),
             });
         }
-        if ending.note.trim().is_empty() && ending.reason != Reason::Done {
+        let needs_no_note = matches!(ending.reason, Reason::Done | Reason::Accepted);
+        if ending.note.trim().is_empty() && !needs_no_note {
             return Err(SchemaError::NoNote);
         }
         Ok(Record {
@@ -593,6 +675,13 @@ mod tests {
         )
     }
 
+    fn proposal(about: &str) -> String {
+        format!(
+            "created = 2026-09-04\ntopics = [\"{LANTERN}\"]\njob = \"hygiene\"\n{about}\
+             summary = \"End the relay fact\"\n"
+        )
+    }
+
     fn ending(reason: Reason, note: &str) -> Ending {
         Ending {
             reason,
@@ -627,6 +716,8 @@ mod tests {
             ("followup", dated),
             ("followup", touching),
             ("followup", followup("")),
+            ("proposal", proposal("")),
+            ("proposal", proposal(&format!("about = \"{ATLAS}\"\n"))),
             ("claim", claim),
             ("claim", unplaced),
         ]
@@ -655,6 +746,7 @@ mod tests {
                 ("idea", vec!["built", "abandoned"]),
                 ("entry", vec!["removed", "merged"]),
                 ("followup", vec!["done", "dropped"]),
+                ("proposal", vec!["accepted", "rejected"]),
                 ("claim", vec!["removed"]),
             ]
         );
@@ -673,6 +765,7 @@ mod tests {
                 ("idea", "ideas"),
                 ("entry", "entries"),
                 ("followup", "followups"),
+                ("proposal", "proposals"),
                 ("claim", "claims"),
             ]
         );
@@ -682,7 +775,14 @@ mod tests {
     fn every_kind_has_a_plural() {
         assert_eq!(
             KindOf::ALL.map(KindOf::plural),
-            ["topics", "facts", "entries", "followups", "claims"]
+            [
+                "topics",
+                "facts",
+                "entries",
+                "followups",
+                "proposals",
+                "claims"
+            ]
         );
     }
 
@@ -690,7 +790,7 @@ mod tests {
     fn a_kind_s_word_is_the_singular_of_its_plural() {
         assert_eq!(
             KindOf::ALL.map(KindOf::word),
-            ["topic", "fact", "entry", "followup", "claim"]
+            ["topic", "fact", "entry", "followup", "proposal", "claim"]
         );
     }
 
@@ -762,6 +862,7 @@ mod tests {
                 vec!["ended_by"],
                 vec!["ended_by"],
                 vec!["entry", "about", "touching", "ended_by"],
+                vec!["about", "ended_by"],
                 vec!["ended_by"],
             ]
         );
@@ -775,6 +876,7 @@ mod tests {
             [
                 None,
                 Some("topic"),
+                Some("topics"),
                 Some("topics"),
                 Some("topics"),
                 Some("topic")
@@ -847,6 +949,39 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn a_proposal_has_a_topic_and_a_job_of_the_four() {
+        assert!(matches!(
+            read("proposal", "created = 2026-09-04\njob = \"hygiene\"\nsummary = \"s\"\n"),
+            Err(SchemaError::Field { key, .. }) if key == "topics"
+        ));
+        assert!(matches!(
+            read("proposal", &proposal("").replace("hygiene", "tidying")),
+            Err(SchemaError::Field { key, why }) if key == "job" && why.contains("hygiene, capture, feedback or synthesis")
+        ));
+        for job in Job::ALL {
+            let record = read("proposal", &proposal("").replace("hygiene", job.word())).unwrap();
+            assert!(matches!(record.content, Content::Proposal(held) if held.job == job));
+            assert_eq!(Job::parse(job.word()), Some(job));
+        }
+    }
+
+    #[test]
+    fn a_proposal_is_accepted_without_a_note_and_rejected_with_one() {
+        let open = read("proposal", &proposal("")).unwrap();
+        assert!(open.clone().end(ending(Reason::Accepted, "")).is_ok());
+        assert_eq!(
+            open.clone().end(ending(Reason::Rejected, " ")),
+            Err(SchemaError::NoNote)
+        );
+        assert!(
+            open.clone()
+                .end(ending(Reason::Rejected, "the relay is still fitted"))
+                .is_ok()
+        );
+        assert!(open.end(ending(Reason::Done, "")).is_err());
     }
 
     #[test]

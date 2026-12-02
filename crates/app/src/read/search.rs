@@ -20,7 +20,13 @@ use worklog_domain::id::{DocumentId, VersionId};
 use worklog_domain::version::{Header, Stamp};
 use worklog_schema::KindOf;
 
-const SEARCHED: [KindOf; 4] = [KindOf::Topic, KindOf::Fact, KindOf::Entry, KindOf::Followup];
+const SEARCHED: [KindOf; 5] = [
+    KindOf::Topic,
+    KindOf::Fact,
+    KindOf::Entry,
+    KindOf::Followup,
+    KindOf::Proposal,
+];
 
 pub struct Query<'a> {
     pub term: &'a str,
@@ -69,7 +75,7 @@ pub struct Logged {
     pub row: Option<Row>,
 }
 
-/// Topics first, then facts and ideas, entries, followups; within a kind newest row head
+/// Topics first, then facts and ideas, entries, followups, proposals; within a kind newest row head
 /// first, ties by label.
 ///
 /// A document matches by its label, its summary or a body line; the term ignores case and,
@@ -86,7 +92,7 @@ pub fn search(deps: &ReadDeps, query: &Query) -> Result<Vec<Hit>, Failure> {
     for kind in SEARCHED {
         let mut found = Vec::new();
         let documents = match kind {
-            KindOf::Fact | KindOf::Topic | KindOf::Entry | KindOf::Followup => {
+            KindOf::Fact | KindOf::Topic | KindOf::Entry | KindOf::Followup | KindOf::Proposal => {
                 documents(&lookup, &topics, kind, topic.as_ref(), query.ended)?
             }
             KindOf::Claim => continue,
@@ -261,8 +267,8 @@ mod tests {
     use super::*;
     use crate::heads::row_head;
     use crate::testing::{
-        ENDED, World, fact, fact_fields, fork, head, head_id, labels, stored, to, topic, world,
-        written_at,
+        ENDED, World, fact, fact_fields, followup, fork, head, head_id, labels, proposal, stored,
+        to, topic, world, written_at,
     };
     use alloc::string::ToString;
     use alloc::vec;
@@ -485,6 +491,16 @@ mod tests {
                 followup.short()
             ]
         );
+    }
+
+    #[test]
+    fn a_proposal_is_found_by_its_summary_after_the_followups() {
+        let (world, lantern) = world();
+        followup(&world, &[&lantern], "Order a relay", "");
+        let open = proposal(&world, &[&lantern], "End the relay fact", "");
+        let hits = find(&world, "relay");
+        assert_eq!(hits.last().map(|hit| hit.row.document.clone()), Some(open));
+        assert_eq!(hits.last().map(|hit| hit.row.kind), Some(KindOf::Proposal));
     }
 
     #[test]

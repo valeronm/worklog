@@ -16,7 +16,7 @@ use worklog_domain::document::Document;
 use worklog_domain::id::DocumentId;
 use worklog_domain::version::Header;
 use worklog_schema::kind::Role;
-use worklog_schema::{Category, Content, Date, KindOf, Record, Trigger};
+use worklog_schema::{Category, Content, Date, Ending, Job, KindOf, Record, Trigger};
 
 /// Another document as a result refers to it: the id the referring document stores, the
 /// label the document referred to has now, or its short id, and the reason it ended with.
@@ -82,7 +82,7 @@ pub struct Row {
     pub document: DocumentId,
     pub kind: KindOf,
     pub label: String,
-    /// The document's own name, which a followup and a claim have none of.
+    /// The document's own name, which a followup, a proposal and a claim have none of.
     pub name: Option<String>,
     /// Empty for a claim.
     pub summary: String,
@@ -288,6 +288,68 @@ pub(crate) fn followup_rows(
     }
     rows.sort_by_cached_key(|(urgency, row)| (*urgency, row.row.document.short().to_owned()));
     Ok(rows.into_iter().map(|(_, row)| row).collect())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ProposalRow {
+    pub row: Row,
+    pub created: Date,
+    pub job: Job,
+    pub about: Option<Reference>,
+    /// The note of the ending, for a proposal ended with one.
+    pub note: Option<String>,
+}
+
+pub(crate) fn proposal_rows(
+    lookup: &Lookup,
+    shown: Vec<Shown>,
+    job: Option<Job>,
+) -> Result<Vec<ProposalRow>, Failure> {
+    let mut rows = Vec::new();
+    for Shown { row, record, .. } in shown {
+        let Content::Proposal(proposal) = record.content else {
+            continue;
+        };
+        if job.is_some_and(|job| job != proposal.job) {
+            continue;
+        }
+        let note = record.ending.and_then(note_of);
+        rows.push(ProposalRow {
+            row,
+            created: proposal.created,
+            job: proposal.job,
+            about: (proposal.about.as_ref())
+                .map(|about| lookup.reference(about))
+                .transpose()?,
+            note,
+        });
+    }
+    rows.sort_by_cached_key(|row| (row.created, row.row.document.short().to_owned()));
+    Ok(rows)
+}
+
+fn note_of(ending: Ending) -> Option<String> {
+    Some(ending.note).filter(|note| !note.is_empty())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct EndedRow {
+    pub row: Row,
+    pub on: Date,
+    pub note: Option<String>,
+}
+
+pub(crate) fn ended_rows(shown: Vec<Shown>, since: Date) -> impl Iterator<Item = EndedRow> {
+    shown
+        .into_iter()
+        .filter_map(move |Shown { row, record, .. }| {
+            let ending = record.ending.filter(|ending| ending.on >= since)?;
+            Some(EndedRow {
+                row,
+                on: ending.on,
+                note: note_of(ending),
+            })
+        })
 }
 
 pub(crate) fn by_label<T>(rows: &mut [T], row_of: impl Fn(&T) -> &Row) {

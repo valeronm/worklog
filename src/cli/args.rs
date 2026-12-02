@@ -7,11 +7,12 @@ use std::net::SocketAddr;
 use clap::error::ErrorKind;
 use clap::{
     Args, CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueEnum, ValueHint,
+    builder::{PossibleValuesParser, TypedValueParser},
 };
 
 use super::{NAME, complete};
 use worklog_domain::release;
-use worklog_schema::{KindOf, Reason};
+use worklog_schema::{Job, KindOf, Reason};
 use worklog_web::Server;
 
 fn reasons() -> String {
@@ -205,7 +206,7 @@ pub enum Command {
 
 #[derive(Subcommand)]
 pub enum DraftCommand {
-    /// Open a draft for a new document, or store a followup at once
+    /// Open a draft for a new document, or store a followup or a proposal at once
     New {
         #[command(subcommand)]
         what: NewWhat,
@@ -283,6 +284,38 @@ pub enum NewWhat {
         #[arg(long, add = complete::documents())]
         about: Option<String>,
     },
+    /// A change a dream pass found, for someone to weigh; stored at once with --summary
+    Proposal {
+        /// The topics it belongs to, separated by commas
+        #[arg(long, required = true, value_delimiter = ',', add = complete::topics())]
+        topics: Vec<String>,
+        /// The job of the pass that found it
+        #[arg(long, value_parser = job())]
+        job: Job,
+        /// The document it would change
+        #[arg(long, add = complete::documents())]
+        about: Option<String>,
+        /// The change, in one line; given, the proposal is stored at once
+        #[arg(long)]
+        summary: Option<String>,
+        /// The change in full and its evidence, stored as the body beside --summary
+        #[arg(long, requires = "summary")]
+        body: Option<String>,
+        /// A file holding the body, or `-` for the input
+        #[arg(
+            long,
+            value_name = "PATH",
+            value_hint = ValueHint::FilePath,
+            requires = "summary",
+            conflicts_with = "body"
+        )]
+        body_file: Option<PathBuf>,
+    },
+}
+
+fn job() -> impl TypedValueParser<Value = Job> {
+    PossibleValuesParser::new(Job::ALL.map(Job::word))
+        .map(|word| Job::parse(&word).expect("a possible value is a job's word"))
 }
 
 #[derive(Subcommand)]
@@ -317,7 +350,7 @@ pub enum ChangeCommand {
         /// One of the reasons the document's kind ends for
         #[arg(add = complete::reasons())]
         reason: String,
-        /// Why; only `done` goes without one
+        /// Why; only `done` and `accepted` go without one
         note: Option<String>,
         /// The document that ended it
         #[arg(long, add = complete::documents())]
@@ -452,6 +485,17 @@ pub enum ReadCommand {
     },
     /// Every rule the store has to keep; exit 1 when one is broken
     Check,
+    /// What a dream pass should read: each job's window and units, or one unit's packet
+    Dream {
+        #[arg(value_parser = job(), requires = "unit")]
+        job: Option<Job>,
+        /// A unit the index lists for the job
+        #[arg(add = complete::topics())]
+        unit: Option<String>,
+        /// The window's first day, `YYYY-MM-DD`; it runs to today
+        #[arg(long)]
+        since: String,
+    },
     /// How often each command was run, on this machine and on every machine that syncs here
     Usage {
         /// Only what this machine topic ran
@@ -529,6 +573,23 @@ pub enum ListCommand {
         /// A topic, or an entry for the followups that name it
         #[arg(add = complete::topics_and_entries())]
         about: Option<String>,
+        /// The ended ones too
+        #[arg(long)]
+        ended: bool,
+        /// The newest first, by the day each was created
+        #[arg(long)]
+        newest: bool,
+        /// At most this many
+        #[arg(short)]
+        n: Option<usize>,
+    },
+    /// The proposals, oldest first, or those under a topic and its parts
+    Proposals {
+        #[arg(add = complete::topics())]
+        topic: Option<String>,
+        /// Only those one job made
+        #[arg(long, value_parser = job())]
+        job: Option<Job>,
         /// The ended ones too
         #[arg(long)]
         ended: bool,

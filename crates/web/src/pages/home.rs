@@ -97,11 +97,12 @@ fn nested(topics: &[TopicRow]) -> Vec<Step> {
     walk.steps
 }
 
-const UNDER_THE_TOPICS: [Place; 9] = [
+const UNDER_THE_TOPICS: [Place; 10] = [
     Place::Facts,
     Place::Ideas,
     Place::Entries,
     Place::Followups,
+    Place::Proposals,
     Place::Search,
     Place::Log,
     Place::Stats,

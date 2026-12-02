@@ -19,6 +19,7 @@ pub enum Place {
     Facts,
     Ideas,
     Followups,
+    Proposals,
     Search,
     Log,
     Stats,
@@ -36,7 +37,8 @@ impl Place {
             Place::Entries => Some(Place::Facts),
             Place::Facts => Some(Place::Ideas),
             Place::Ideas => Some(Place::Followups),
-            Place::Followups => Some(Place::Search),
+            Place::Followups => Some(Place::Proposals),
+            Place::Proposals => Some(Place::Search),
             Place::Search => Some(Place::Log),
             Place::Log => Some(Place::Stats),
             Place::Stats => Some(Place::Check),
@@ -49,12 +51,13 @@ impl Place {
         std::iter::successors(Some(Place::FIRST), |place| place.following())
     }
 
-    const IN_THE_NAVIGATION: [Place; 9] = [
+    const IN_THE_NAVIGATION: [Place; 10] = [
         Place::Topics,
         Place::Entries,
         Place::Facts,
         Place::Ideas,
         Place::Followups,
+        Place::Proposals,
         Place::Log,
         Place::Stats,
         Place::Check,
@@ -68,6 +71,7 @@ impl Place {
             Place::Facts => ("Facts", "/facts"),
             Place::Ideas => ("Ideas", "/ideas"),
             Place::Followups => ("Follow-ups", "/followups"),
+            Place::Proposals => ("Proposals", "/proposals"),
             Place::Search => ("Search", "/search"),
             Place::Log => ("Log", "/log"),
             Place::Stats => ("Stats", "/stats"),

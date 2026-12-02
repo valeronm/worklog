@@ -5,6 +5,7 @@ mod activity;
 mod check;
 mod context;
 mod documents;
+mod dream;
 mod listings;
 mod search;
 #[cfg(test)]
@@ -19,7 +20,7 @@ use worklog_app::amend::Ended;
 use worklog_app::bulk::Moved;
 use worklog_app::draft::ShownDraft;
 use worklog_app::drafts::{DraftRow, Opener};
-use worklog_app::followup::Made;
+use worklog_app::made::Made;
 use worklog_app::show::Linker;
 use worklog_app::{DraftRef, Failure, Partly, Reference, Row, Written, counted};
 use worklog_domain::id::VersionId;
@@ -140,7 +141,7 @@ fn line<S: AsRef<str>>(text: &mut String, fields: &[S]) {
 fn row_fields(row: &Row, between: Vec<String>) -> Vec<String> {
     let short = row.document.short();
     let mut fields = vec![short.to_owned()];
-    // A followup has no name, and its label is the short id.
+    // A followup and a proposal have no name, and their label is the short id.
     if row.label != short {
         fields.push(row.label.clone());
     }

@@ -932,7 +932,7 @@ fn reports_what_does_not_read(
     assert_eq!(under, core::slice::from_ref(&phone));
     let named = store.versions_under(lost.as_str()).expect("a read");
     assert_eq!(named, [(phone.clone(), lost.clone())]);
-    for word in ["topic", "fact", "entry", "followup", "claim"] {
+    for word in ["topic", "fact", "entry", "followup", "proposal", "claim"] {
         let found = of_kind(store, word);
         assert!(
             found.iter().all(|document| document.id() != &phone),

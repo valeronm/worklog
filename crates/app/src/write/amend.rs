@@ -18,7 +18,8 @@ pub struct Ended {
     pub document: DocumentId,
     pub label: String,
     pub version: VersionId,
-    /// The live documents that link the ended one or hold its id, entries left out.
+    /// The live documents that link the ended one or hold its id, those whose links are
+    /// citations left out unless they hold its id.
     pub linked_from: Vec<Linker>,
 }
 
@@ -81,7 +82,7 @@ pub fn end(
     // Read before the version is stored: a read failing after it would report the stored ending
     // as a failure.
     let mut linked_from = linkers(&lookup, &target.id, false)?;
-    linked_from.retain(|linker| links_are_checked(linker.row.kind));
+    linked_from.retain(|linker| links_are_checked(linker.row.kind) || linker.refers());
     let Written {
         document,
         label,
@@ -123,8 +124,9 @@ pub fn reopen(deps: &Deps, address: &str) -> Result<Written, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::proposal::{NewProposal, new_proposal};
     use crate::testing::{
-        entry, fact, fact_fields, fork, found, head, record, refused, topic, world,
+        entry, fact, fact_fields, fork, found, head, proposal, record, refused, topic, world,
     };
     use crate::{claim, draft};
     use alloc::format;
@@ -132,7 +134,7 @@ mod tests {
     use worklog_domain::draft::Draft;
     use worklog_domain::ports::Drafts;
     use worklog_schema::address::Found;
-    use worklog_schema::{Content, Name, Reason};
+    use worklog_schema::{Content, Job, Name, Reason};
 
     #[test]
     fn a_renamed_fact_is_found_by_both_names() {
@@ -470,5 +472,69 @@ mod tests {
             "{text}"
         );
         assert!(record(&world, &relay).ending.is_none());
+    }
+
+    #[test]
+    fn a_proposal_is_accepted_by_the_document_that_carried_it_and_rejected_with_a_reason() {
+        let (world, lantern) = world();
+        let relay = fact(&world, &lantern, "relay", "");
+        let about = format!("about = \"{relay}\"\n");
+        let taken = proposal(&world, &[&lantern], "Confirm the relay fact", &about);
+        let refused_one = proposal(&world, &[&lantern], "End the relay fact", &about);
+        let deps = world.deps();
+
+        let text = refused(end(&deps, taken.short(), "done", "", None));
+        assert!(text.contains("does not end as done"), "{text}");
+        end(&deps, taken.short(), "accepted", "", Some("lantern/relay")).unwrap();
+        let ending = record(&world, &taken).ending.expect("an ending");
+        assert_eq!((ending.reason, ending.by), (Reason::Accepted, Some(relay)));
+        let text = refused(end(&deps, refused_one.short(), "rejected", "", None));
+        assert_eq!(
+            text,
+            format!("{}: an ending says why in its note", refused_one.short())
+        );
+        end(
+            &deps,
+            refused_one.short(),
+            "rejected",
+            "the relay is still fitted",
+            None,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn ending_a_document_lists_the_open_proposal_about_it_and_not_one_that_only_cites_it() {
+        let (world, lantern) = world();
+        let relay = fact(&world, &lantern, "relay", "");
+        let open = proposal(
+            &world,
+            &[&lantern],
+            "End the relay fact",
+            &format!("about = \"{relay}\"\n"),
+        );
+        let citing = NewProposal {
+            topics: &["lantern"],
+            job: Job::Hygiene,
+            summary: Some("Split the topic"),
+            body: Some("As [[lantern/relay]] shows.\n"),
+            about: None,
+        };
+        new_proposal(&world.deps(), &citing).unwrap();
+        let ended = end(&world.deps(), "lantern/relay", "false", "rewired", None).unwrap();
+        let linkers: Vec<_> = ended
+            .linked_from
+            .iter()
+            .map(|linker| linker.row.document.clone())
+            .collect();
+        assert_eq!(linkers, [open]);
+    }
+
+    #[test]
+    fn a_topic_does_not_end_while_an_open_proposal_is_filed_on_it() {
+        let (world, lantern) = world();
+        proposal(&world, &[&lantern], "End the relay fact", "");
+        let text = refused(end(&world.deps(), "lantern", "retired", "sold", None));
+        assert!(text.ends_with("still has 1 proposal"), "{text}");
     }
 }

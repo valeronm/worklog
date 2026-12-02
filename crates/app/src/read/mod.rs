@@ -2,6 +2,7 @@ pub mod activity;
 pub mod check;
 pub mod context;
 pub mod drafts;
+pub mod dream;
 pub mod holdings;
 pub mod list;
 pub mod machines;
