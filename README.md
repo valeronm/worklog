@@ -21,7 +21,7 @@ OneDrive. worklog needs no hosted service and no account of its own.
 worklog files records under topics. A topic is a project, a machine, a
 tool or anything else you work on. The records are:
 
-- **facts**: what's true now, such as a decision and its reasons, or what
+- **facts**: what's true now, such as how a service is deployed, or what
   an experiment ruled out
 - **ideas**: designs you haven't built yet, with what's settled in them
   and what's still open

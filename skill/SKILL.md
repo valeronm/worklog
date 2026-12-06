@@ -1,6 +1,6 @@
 ---
 name: worklog
-description: Record work done, durable facts, ideas, follow-ups and topics in the worklog store, and look them up. Use when asked to log work ("log this", "write an entry"), when a piece of work finishes (pushed, merged, released, the user calls it done, a question is researched to its answer, or the session turns to another task), when a durable fact, a decision or an unbuilt idea is stated, when open work needs closing or rescheduling, when new work starts in a project that has a topic, when asked for a dream pass or a proposal triage, or when a topic is raised without enough context to act on and the store may hold it. Every write goes through the `worklog` binary; nothing in the store is edited by hand.
+description: Record work done, durable facts, ideas, follow-ups and topics in the worklog store, and look them up. Use when asked to log work ("log this", "write an entry"), when a piece of work finishes (pushed, merged, released, the user calls it done, a question is researched to its answer, or the session turns to another task), when a durable fact or an unbuilt idea is stated, when open work needs closing or rescheduling, when new work starts in a project that has a topic, when asked for a dream pass or a proposal triage, or when a topic is raised without enough context to act on and the store may hold it. Every write goes through the `worklog` binary; nothing in the store is edited by hand.
 ---
 
 # worklog
@@ -53,8 +53,9 @@ on.
   to its cause, a build or an install completed, a decision or a purchase
   made. A long session captures at each such point.
 - **Record**: the user states something that outlives the conversation and
-  no work happened: a fact, a decision, an unbuilt idea. Write or update the
-  fact or the idea; no entry.
+  no work happened: a fact or an unbuilt idea. Write or update the fact or
+  the idea; no entry. A decision made is finished work, captured as an
+  entry.
 - **Recall**: "what did we do about X", "have we touched Y" — read and
   answer; write nothing.
 
@@ -306,23 +307,29 @@ says where the plan is kept.
 
 A store drifts from the work recorded in it: a fact still describes what an
 entry later changed, an idea stays open after an entry built it, a followup
-stays due after the work was done. A dream pass reads for that drift and
-writes what it finds as proposals. It runs when the user asks for one, and
-it changes no document but the proposals it makes: a pass is one reading,
-and the user weighs what it found.
+stays due after the work was done. And a session settles things it never
+writes down. A dream pass reads for both and writes what it finds as
+proposals. It runs when the user asks for one, and it changes no document
+but the proposals it makes: a pass is one reading, and the user weighs
+what it found.
 
-A pass reads from a day: the day of the entry the last pass ended in, or
-the day the user gives. The entries earlier passes ended in are those
-`worklog search dream-pass --brief` lists as `<date>-dream-pass`, and the
-latest of those dates is the day to read from.
+A pass runs the jobs the user asks for, and each job reads from a day of
+its own: the day of the entry the last pass of that job ended in, or the
+day the user gives. The entries earlier passes ended in are those `worklog
+search dream-pass --brief` lists with a name ending in `dream-pass`. Each
+says in its summary which job it ran, and one that names none ran
+`hygiene`. A `capture` pass counts only the entries its own machine
+wrote.
 
 `worklog dream --since <date>` lists the jobs, and for each the days from
 that one to today and its units, each with the command that prints its
-packet, `worklog dream hygiene <unit> --since <date>`. A packet holds the
-entries of those days, what is filed on the topic, what was filed on it
-and ended in those days, and the proposals already made about any of it or
-about the topic. Read each unit with the command as the index prints it.
-Units are independent, so each can go to a subagent.
+packet. Read each unit with the command as the index prints it. Units are
+independent, so each can go to a subagent.
+
+A unit of the `hygiene` job is a topic, and its packet is `worklog dream
+hygiene <unit> --since <date>`: the entries of those days, what is filed
+on the topic, what was filed on it and ended in those days, and the
+proposals already made about any of it or about the topic.
 
 The `hygiene` job looks for a document the packet's entries left untrue,
 done or built, and for two documents stating one thing. Open what a
@@ -346,9 +353,52 @@ packet already covers is raised again only with evidence that proposal did
 not have, and it links the earlier one: a rejected proposal's note holds
 why it was turned down.
 
+The `capture` job looks for what a session stated or settled and never
+wrote to the store. Its units are the sessions of the machine the pass
+runs on, since a transcript stays on the machine that ran it, so each
+machine runs its own pass. `worklog dream --since <date>` lists each
+session with a run on or after that day, whole, with its agent, its id,
+its directory and how many of its runs were of a command that can change
+the store. `worklog dream capture <session>` prints those runs as they
+were typed, taking an id or the start of one. A `new followup` or `new
+proposal` among them with no `--summary` only opened a draft, and stored
+nothing unless a `save` of it follows.
+
+The tool opens no transcript. Find a session's by its id among that
+agent's own files, after a `worklog search` for a fact on where that agent
+keeps its conversations. Skipped, and named in the entry the pass ends
+in: a session whose transcript is gone, one a person never typed into, as
+a subagent's is where an agent logs it under an id of its own, and the
+sessions of an earlier dream pass and of its readers.
+
+A transcript is mostly tool output. Cut it down to what the user said,
+what the agent said, the user's answers to questions put to them, the last
+report of each skill and subagent, and every `worklog` command with the
+start of its output, and go back to the transcript itself for one output
+when a judgment needs it.
+
+A finding is one of three things: a change to a document that exists, work
+in the store the session left undone, or a state outside the repo that was
+observed and never became a fact. Left alone: a decision on its own; what
+the code, a commit or the repo's own docs hold; an answer the agent gave
+from recall with no source; and how the session was conducted. Before
+calling a thing missing, `show` what the session wrote, search under each
+word the thing goes by, and count what a later session wrote as stored.
+
+A capture proposal is written as a hygiene one is, with `--job capture`,
+and with `--about` only where the change is to a document that exists. For
+a document that should exist, the body gives its kind, topic, name,
+summary and text, and for a followup its topics and the trigger proposed.
+The evidence is the session's id and the day it started, the words the
+finding rests on, quoted, and each search that came up empty. A document
+the reading shows later work left untrue is a `hygiene` proposal.
+
+A reader corrects a proposal it wrote with `checkout` and `save`.
+
 The pass ends in an entry, as finished work does, named `dream-pass`
-(`worklog new entry dream-pass`) and holding the day the pass read from
-and the units it read.
+(`worklog new entry dream-pass`), or by a name ending in -dream-pass
+where the day already has one. Its summary names the job, and it holds the
+day the pass read from, the units it read and those it skipped.
 
 ## A proposal triage
 
@@ -379,9 +429,12 @@ Which store holds it:
   one claim is how one goes stale.
 - A fact holds what is true of its subject wherever a session runs and is
   not the repo's business: a device quirk and the setting that works
-  around it, a decision and the reasoning that would otherwise be
-  re-argued, and what the code and its history cannot give back, a
-  measurement or what an experiment ruled out.
+  around it, a state outside the repo that cannot be inferred from it,
+  such as how a service is deployed or what an account is left at, and
+  what the code and its history cannot give back, a measurement or what an
+  experiment ruled out. A decision goes into a fact only as the why of
+  such a state: a choice whose result the code shows is not a fact, since
+  the next edit may change it.
 - An entry holds what is worth having because it happened on a date. Work
   about nothing durable, a form filed, a question answered once, is an
   entry and stops there.

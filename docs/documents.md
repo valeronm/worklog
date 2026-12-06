@@ -12,7 +12,7 @@ the file format they share.
 | `fact` | one thing that is true now, filed under one topic; an idea is a fact flagged as one |
 | `entry` | one piece of work as it was done, dated |
 | `followup` | open work, filed under one or more topics |
-| `proposal` | a change for someone to weigh, found by a dream pass: an agent session that reads the store for what later work left untrue, done or built |
+| `proposal` | a change for someone to weigh, found by a dream pass: an agent session that reads the store for what later work left untrue, done or built, or a machine's sessions for what never reached the store |
 | `claim` | a topic placed in a directory of one machine |
 
 A version's `kind` is one of these words. A store may hold documents of a
@@ -88,9 +88,9 @@ rewrites nothing.
 
 ## Fact
 
-What is true now: a constraint, a decision, a finding a later session
-should not rediscover. A fact is rewritten when it changes and ended when
-it stops being true.
+What is true now: a constraint, a state outside the repo, a finding a
+later session should not rediscover. A fact is rewritten when it changes
+and ended when it stops being true.
 
 | field | presence | meaning |
 | --- | --- | --- |
