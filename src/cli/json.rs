@@ -47,7 +47,7 @@ mod tests {
     use worklog_app::context::Context;
     use worklog_app::draft::ShownDraft;
     use worklog_app::drafts::DraftRow;
-    use worklog_app::dream::{Dream, Packet};
+    use worklog_app::dream::{Dream, Packet, SessionPacket};
     use worklog_app::followup::{NewFollowup, TriggerArg};
     use worklog_app::list::{ClaimRow, EntryRow, FactRow, ForkRow, TopicRow};
     use worklog_app::machines::PLACEHOLDER;
@@ -74,7 +74,7 @@ mod tests {
     };
     use worklog_domain::usage::Invocation;
     use worklog_domain::version::{Kind, ReadError, Stamp};
-    use worklog_schema::{Date, Directory, KindOf, Name};
+    use worklog_schema::{Date, Directory, Job, KindOf, Name};
 
     fn snake(word: &str) -> bool {
         word.starts_with(|first: char| first.is_ascii_lowercase())
@@ -160,6 +160,8 @@ mod tests {
             Vec<ProposalRow> = proposal_rows,
         a_dream_holds_each_job_s_state_by_type_and_a_window_s_units: Dream = dreams,
         a_packet_holds_its_window_and_the_six_lists: Packet = packets,
+        a_session_packet_holds_its_session_and_the_runs_that_changed_the_store: SessionPacket =
+            session_packets,
         a_claim_row_holds_null_for_a_claim_on_no_directory: Vec<ClaimRow> = claims,
         a_fork_row_holds_its_heads_and_null_for_a_row_no_head_reads_as: Vec<ForkRow> = forks,
         a_hit_holds_its_row_and_the_lines_that_matched: Vec<Hit> = hits,
@@ -746,6 +748,12 @@ mod tests {
         let (world, lantern) = world();
         entry(&world, "2026-10-08", "wiring", &[&lantern]);
         fact(&world, &lantern, "relay", "");
+        let run = Invocation {
+            session: Some(lamp_session()),
+            arguments: vec!["relay".to_owned()],
+            ..ran(&world.machine(), "save", "2026-10-08")
+        };
+        world.usage.record(&run).unwrap();
         let unit = json!({
             "topic": addressed(&lantern, "lantern"),
             "entry_count": 1,
@@ -764,11 +772,59 @@ mod tests {
                     "units": [unit],
                 },
             },
-            unbuilt("capture"),
+            {
+                "job": "capture",
+                "state": {
+                    "type": "sessions",
+                    "since": "2026-10-01",
+                    "until": "2026-10-09",
+                    "units": [{
+                        "agent": "Lamp",
+                        "session": "s-1",
+                        "directory": "~",
+                        "first_run": "2026-10-08T10:00:00+01:00",
+                        "last_run": "2026-10-08T10:00:00+01:00",
+                        "run_count": 1,
+                        "change_count": 1,
+                    }],
+                },
+            },
             unbuilt("feedback"),
             unbuilt("synthesis"),
         ]});
         let found = dream::dream(&world.deps().read(), "2026-10-01").unwrap();
+        vec![(found, expected)]
+    }
+
+    fn session_packets() -> Vec<(SessionPacket, Value)> {
+        let (world, _) = world();
+        let run = Invocation {
+            session: Some(lamp_session()),
+            arguments: vec!["relay".to_owned()],
+            ..ran(&world.machine(), "save", "2026-10-08")
+        };
+        world.usage.record(&run).unwrap();
+        let expected = json!({
+            "job": "capture",
+            "unit": {
+                "agent": "Lamp",
+                "session": "s-1",
+                "directory": "~",
+                "first_run": "2026-10-08T10:00:00+01:00",
+                "last_run": "2026-10-08T10:00:00+01:00",
+                "run_count": 1,
+                "change_count": 1,
+            },
+            "changes": [{
+                "written": "2026-10-08T10:00:00+01:00",
+                "command": "save",
+                "arguments": ["relay"],
+            }],
+        });
+        let found = dream::asked(&world.deps().read(), Some((Job::Capture, "s-1")), None).unwrap();
+        let dream::Asked::Session(found) = found else {
+            panic!("capture gives a session's packet");
+        };
         vec![(found, expected)]
     }
 
@@ -823,13 +879,14 @@ mod tests {
                 "note": null,
             }],
         });
-        let found = dream::packet(
+        let found = dream::asked(
             &world.deps().read(),
-            worklog_schema::Job::Hygiene,
-            "lantern",
-            "2026-10-01",
-        )
-        .unwrap();
+            Some((Job::Hygiene, "lantern")),
+            Some("2026-10-01"),
+        );
+        let Ok(dream::Asked::Topic(found)) = found else {
+            panic!("no topic packet: {found:?}");
+        };
         vec![(found, expected)]
     }
 

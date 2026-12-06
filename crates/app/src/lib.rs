@@ -344,7 +344,7 @@ mod tests {
             ("check", |deps| check::check(deps).map(drop)),
             ("dream", |deps| dream::dream(deps, "2026-09-01").map(drop)),
             ("packet", |deps| {
-                dream::packet(deps, Job::Hygiene, "lantern", "2026-09-01").map(drop)
+                dream::asked(deps, Some((Job::Hygiene, "lantern")), Some("2026-09-01")).map(drop)
             }),
         ];
         for (name, listing) in listings {

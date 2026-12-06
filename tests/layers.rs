@@ -1019,6 +1019,7 @@ fn one_use_case_appends_to_the_usage_log() {
         [
             format!("crates/app/src/lib.rs: {HANDS_ON}"),
             format!("crates/app/src/read/activity.rs: {READS}"),
+            format!("crates/app/src/read/dream.rs: {READS}"),
             format!("crates/app/src/read/usage.rs: {READS}"),
             format!("crates/app/src/read/usage.rs: {READS}"),
             format!("crates/app/src/write/record.rs: {APPENDS}"),

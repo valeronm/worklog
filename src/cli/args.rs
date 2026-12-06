@@ -489,12 +489,12 @@ pub enum ReadCommand {
     Dream {
         #[arg(value_parser = job(), requires = "unit")]
         job: Option<Job>,
-        /// A unit the index lists for the job
+        /// A unit the index lists for the job: a topic, or a session's id or its start
         #[arg(add = complete::topics())]
         unit: Option<String>,
-        /// The window's first day, `YYYY-MM-DD`; it runs to today
+        /// The window's first day, `YYYY-MM-DD`; it runs to today. A session's packet takes none
         #[arg(long)]
-        since: String,
+        since: Option<String>,
     },
     /// How often each command was run, on this machine and on every machine that syncs here
     Usage {
@@ -623,6 +623,21 @@ mod tests {
     #[test]
     fn the_definition_is_one_clap_accepts() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn the_app_counts_as_changing_the_store_the_change_commands_and_the_three_that_store() {
+        let changes = ChangeCommand::augment_subcommands(clap::Command::new("change"));
+        let mut expected: Vec<String> = (changes.get_subcommands())
+            .map(|command| command.get_name().to_owned())
+            .collect();
+        expected.extend(["save", "new followup", "new proposal"].map(str::to_owned));
+        expected.sort();
+        let mut storing: Vec<String> = (worklog_app::dream::STORING.iter())
+            .map(|command| (*command).to_owned())
+            .collect();
+        storing.sort();
+        assert_eq!(storing, expected);
     }
 
     #[test]
