@@ -490,7 +490,7 @@ pub enum ReadCommand {
         #[arg(value_parser = job(), requires = "unit")]
         job: Option<Job>,
         /// A unit the index lists for the job: a topic, or a session's id or its start
-        #[arg(add = complete::topics())]
+        #[arg(add = complete::units())]
         unit: Option<String>,
         /// The window's first day, `YYYY-MM-DD`; it runs to today. A session's packet takes none
         #[arg(long)]

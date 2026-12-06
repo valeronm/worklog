@@ -190,10 +190,16 @@ fn sessions(deps: &ReadDeps) -> Result<Vec<Logged>, Failure> {
     Ok(sessions)
 }
 
-fn session_units(deps: &ReadDeps, since: Date) -> Result<Vec<SessionUnit>, Failure> {
-    let day = since.to_string();
+/// This machine's sessions as `sessions` gives them, whatever their days.
+pub fn machine_sessions(deps: &ReadDeps) -> Result<Vec<SessionUnit>, Failure> {
     Ok((sessions(deps)?.into_iter())
         .map(|logged| logged.unit)
+        .collect())
+}
+
+fn session_units(deps: &ReadDeps, since: Date) -> Result<Vec<SessionUnit>, Failure> {
+    let day = since.to_string();
+    Ok((machine_sessions(deps)?.into_iter())
         .filter(|unit| unit.last_run.day() >= day)
         .collect())
 }

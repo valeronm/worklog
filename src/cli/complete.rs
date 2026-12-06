@@ -110,6 +110,16 @@ fn addresses(deps: &ReadDeps, (kinds, wanted): Source) -> Listed {
     ))
 }
 
+// A source is not told the job typed before the unit.
+fn unit_addresses(deps: &ReadDeps) -> Listed {
+    let mut units = addresses(deps, TOPICS)?;
+    for session in worklog_app::dream::machine_sessions(deps)? {
+        let help = [session.agent, session.directory, session.last_run.day()];
+        units.push(described(&session.session, &help.join("  ")));
+    }
+    Ok(units)
+}
+
 fn machine_addresses(deps: &ReadDeps) -> Listed {
     Ok(candidates(&offer::machines(deps)?, false))
 }
@@ -166,6 +176,10 @@ fn stored(source: Source) -> ArgValueCandidates {
 
 pub(super) fn topics() -> ArgValueCandidates {
     stored(TOPICS)
+}
+
+pub(super) fn units() -> ArgValueCandidates {
+    from_store(unit_addresses)
 }
 
 pub(super) fn machines() -> ArgValueCandidates {
@@ -241,6 +255,9 @@ mod tests {
         world_with_atlas,
     };
     use worklog_domain::id::DocumentId;
+    use worklog_domain::ports::Usage as _;
+    use worklog_domain::testing::{lamp_session, ran};
+    use worklog_domain::usage::Invocation;
 
     fn pair(candidate: &CompletionCandidate) -> (String, String) {
         let help = candidate.get_help().map(ToString::to_string);
@@ -420,6 +437,21 @@ mod tests {
             words(trigger_words()),
             worded(&[("touching", "then a topic")])
         );
+    }
+
+    #[test]
+    fn a_dream_unit_is_offered_as_a_topic_or_as_a_session_of_this_machine() {
+        let (world, _) = world();
+        let run = Invocation {
+            session: Some(lamp_session()),
+            directory: "~/lantern".to_owned(),
+            ..ran(&world.machine(), "save", "2026-10-02")
+        };
+        world.usage.record(&run).unwrap();
+        let offered = pairs(unit_addresses(&world.deps().read()));
+        assert!(offered.contains(&summarized("lantern")), "{offered:?}");
+        let session = ("s-1".to_owned(), "Lamp  ~/lantern  2026-10-02".to_owned());
+        assert!(offered.contains(&session), "{offered:?}");
     }
 
     #[test]
