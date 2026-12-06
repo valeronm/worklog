@@ -369,19 +369,23 @@ agent's own files, after a `worklog search` for a fact on where that agent
 keeps its conversations. Skipped, and named in the entry the pass ends
 in: a session whose transcript is gone, one a person never typed into, as
 a subagent's is where an agent logs it under an id of its own, and the
-sessions of an earlier dream pass and of its readers.
+sessions of an earlier dream pass's readers. In a session that ran a dream
+pass, the pass is skipped and what the session did besides is read.
 
 A transcript is mostly tool output. Cut it down to what the user said,
 what the agent said, the user's answers to questions put to them, the last
 report of each skill and subagent, and every `worklog` command with the
-start of its output, and go back to the transcript itself for one output
-when a judgment needs it.
+start of its output. Drop a repeat of what the transcript already holds,
+such as a summary of earlier turns, and go back to the transcript itself
+for one output when a judgment needs it.
 
 A finding is one of three things: a change to a document that exists, work
 in the store the session left undone, or a state outside the repo that was
 observed and never became a fact. Left alone: a decision on its own; what
 the code, a commit or the repo's own docs hold; an answer the agent gave
-from recall with no source; and how the session was conducted. Before
+from recall with no source; how the session was conducted; and an item the
+user dropped when it was put to them. An item the user said to record that
+was never stored is work left undone. Before
 calling a thing missing, `show` what the session wrote, search under each
 word the thing goes by, and count what a later session wrote as stored.
 
@@ -391,7 +395,8 @@ a document that should exist, the body gives its kind, topic, name,
 summary and text, and for a followup its topics and the trigger proposed.
 The evidence is the session's id and the day it started, the words the
 finding rests on, quoted, and each search that came up empty. A document
-the reading shows later work left untrue is a `hygiene` proposal.
+the session's own work left untrue is a `capture` proposal about it; one
+that later work left untrue is a `hygiene` proposal.
 
 A reader corrects a proposal it wrote with `checkout` and `save`.
 
