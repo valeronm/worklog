@@ -761,17 +761,14 @@ mod tests {
             "idea_count": 0,
             "followup_count": 0,
         });
-        let unbuilt = |job: &str| json!({"job": job, "state": {"type": "not_built"}});
+        let window = json!({
+            "type": "window",
+            "since": "2026-10-01",
+            "until": "2026-10-09",
+            "units": [unit],
+        });
         let expected = json!({"jobs": [
-            {
-                "job": "hygiene",
-                "state": {
-                    "type": "window",
-                    "since": "2026-10-01",
-                    "until": "2026-10-09",
-                    "units": [unit],
-                },
-            },
+            {"job": "hygiene", "state": window},
             {
                 "job": "capture",
                 "state": {
@@ -789,7 +786,7 @@ mod tests {
                     }],
                 },
             },
-            unbuilt("synthesis"),
+            {"job": "synthesis", "state": window},
         ]});
         let found = dream::dream(&world.deps().read(), "2026-10-01").unwrap();
         vec![(found, expected)]

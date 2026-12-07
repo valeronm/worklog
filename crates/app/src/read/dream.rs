@@ -36,8 +36,6 @@ pub struct JobWork {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum JobState {
-    /// This worklog has no reading for the job.
-    NotBuilt,
     Window {
         since: Date,
         until: Date,
@@ -117,11 +115,10 @@ enum Units {
     Sessions,
 }
 
-fn units_of(job: Job) -> Option<Units> {
+fn units_of(job: Job) -> Units {
     match job {
-        Job::Hygiene => Some(Units::Topics),
-        Job::Capture => Some(Units::Sessions),
-        Job::Synthesis => None,
+        Job::Hygiene | Job::Synthesis => Units::Topics,
+        Job::Capture => Units::Sessions,
     }
 }
 
@@ -254,21 +251,21 @@ impl<'a> Reading<'a> {
     }
 }
 
-/// For each job, its window from `since` to today and its units: topics for one job and this
-/// machine's sessions for another. A day that is not `YYYY-MM-DD`, or is after today, is a
-/// usage failure.
+/// For each job, its window from `since` to today and its units: the topics an entry of the
+/// window lists, or this machine's sessions. A day that is not `YYYY-MM-DD`, or is after today,
+/// is a usage failure.
 pub fn dream(deps: &ReadDeps, since: &str) -> Result<Dream, Failure> {
     let reading = Reading::of(deps, since)?;
+    let topics = units(&reading)?;
     let mut jobs = Vec::new();
     for job in Job::ALL {
         let state = match units_of(job) {
-            None => JobState::NotBuilt,
-            Some(Units::Topics) => JobState::Window {
+            Units::Topics => JobState::Window {
                 since: reading.since,
                 until: reading.today,
-                units: units(&reading)?,
+                units: topics.clone(),
             },
-            Some(Units::Sessions) => JobState::Sessions {
+            Units::Sessions => JobState::Sessions {
                 since: reading.since,
                 until: reading.today,
                 units: session_units(deps, reading.since)?,
@@ -412,13 +409,12 @@ pub fn asked(
     };
     let word = job.word();
     match (units_of(job), since) {
-        (None, _) => Err(Failure::at(word, "is not a job this worklog reads for")),
-        (Some(Units::Topics), Some(since)) => packet(deps, job, unit, since).map(Asked::Topic),
-        (Some(Units::Topics), None) => Err(Failure::Usage(format!(
+        (Units::Topics, Some(since)) => packet(deps, job, unit, since).map(Asked::Topic),
+        (Units::Topics, None) => Err(Failure::Usage(format!(
             "a {word} packet needs `--since <day>`"
         ))),
-        (Some(Units::Sessions), None) => session_packet(deps, job, unit).map(Asked::Session),
-        (Some(Units::Sessions), Some(_)) => Err(Failure::Usage(format!(
+        (Units::Sessions, None) => session_packet(deps, job, unit).map(Asked::Session),
+        (Units::Sessions, Some(_)) => Err(Failure::Usage(format!(
             "a {word} packet takes no `--since`"
         ))),
     }
@@ -450,7 +446,8 @@ mod tests {
     use crate::rows::Row;
     use crate::testing::World;
     use crate::testing::{
-        DONE, ENDED, ENDED_FACT, REJECTED, entry, fact, followup, proposal, topic, world_with_atlas,
+        DONE, ENDED, ENDED_FACT, REJECTED, entry, fact, followup, proposal, proposal_by, topic,
+        world_with_atlas,
     };
     use alloc::borrow::ToOwned;
     use alloc::format;
@@ -566,11 +563,7 @@ mod tests {
         let index = dream(&deps.read(), "2026-10-01").unwrap();
         let jobs: Vec<Job> = index.jobs.iter().map(|work| work.job).collect();
         assert_eq!(jobs, Job::ALL);
-        assert!(
-            index.jobs[2..]
-                .iter()
-                .all(|work| work.state == JobState::NotBuilt)
-        );
+        assert_eq!(index.jobs[2].state, index.jobs[0].state);
         let JobState::Window {
             since,
             until,
@@ -630,17 +623,36 @@ mod tests {
     }
 
     #[test]
-    fn a_packet_is_refused_for_a_job_with_no_reading() {
+    fn a_synthesis_packet_is_the_topic_s_reading_with_the_proposals_of_its_own_job() {
         let (world, lantern, _) = world_with_atlas();
-        entry(&world, "2026-10-01", "lamp-driver", &[&lantern]);
-        let Err(Failure::Refused(text)) = asked(
+        let driver = entry(&world, "2026-10-01", "lamp-driver", &[&lantern]);
+        proposal(&world, &[&lantern], "Split the topic", "");
+        let recurs = proposal_by(
+            &world,
+            &[&lantern],
+            "synthesis",
+            "2026-09-04",
+            "State the relay quirk",
+            "",
+        );
+        let Ok(Asked::Topic(found)) = asked(
             &world.deps().read(),
             Some((Job::Synthesis, "lantern")),
             Some("2026-10-01"),
         ) else {
-            panic!("a job with no reading has no packet");
+            panic!("a synthesis unit is a topic");
         };
-        assert_eq!(text, "synthesis: is not a job this worklog reads for");
+        assert_eq!(found.job, Job::Synthesis);
+        let entries: Vec<_> = found
+            .entries
+            .iter()
+            .map(|entry| &entry.row.document)
+            .collect();
+        assert_eq!(entries, [&driver]);
+        let proposals: Vec<_> = (found.proposals.iter())
+            .map(|proposal| &proposal.row.document)
+            .collect();
+        assert_eq!(proposals, [&recurs]);
     }
 
     #[test]
@@ -961,8 +973,8 @@ mod tests {
             Failure::Usage("a capture packet takes no `--since`".to_owned())
         );
         assert_eq!(
-            asked(&read, Some((Job::Synthesis, "s-1")), None).unwrap_err(),
-            Failure::Refused("synthesis: is not a job this worklog reads for".to_owned())
+            asked(&read, Some((Job::Synthesis, "lantern")), None).unwrap_err(),
+            Failure::Usage("a synthesis packet needs `--since <day>`".to_owned())
         );
     }
 }

@@ -307,8 +307,9 @@ says where the plan is kept.
 
 A store drifts from the work recorded in it: a fact still describes what an
 entry later changed, an idea stays open after an entry built it, a followup
-stays due after the work was done. And a session settles things it never
-writes down. A dream pass reads for both and writes what it finds as
+stays due after the work was done. A session settles things it never
+writes down. And a thing met again and again is written into each entry
+and into no fact. A dream pass reads for these and writes what it finds as
 proposals. It runs when the user asks for one, and it changes no document
 but the proposals it makes: a pass is one reading, and the user weighs
 what it found.
@@ -397,6 +398,49 @@ The evidence is the session's id and the day it started, the words the
 finding rests on, quoted, and each search that came up empty. A document
 the session's own work left untrue is a `capture` proposal about it; one
 that later work left untrue is a `hygiene` proposal.
+
+The `synthesis` job looks for what recurs across entries and no document
+states: one thing met, worked around or measured again on several
+occasions. Its units are the topics `hygiene` reads, and `worklog dream
+synthesis <unit> --since <date>` prints the same packet, with the
+proposals of its own job.
+
+A reader takes a packet and reads every entry in it whole, since a summary
+seldom holds the thing that recurs. It writes no proposal. It returns
+candidates and near-misses, each with the entries that show it and the
+words it rests on, quoted. A candidate is one thing that at least three
+entries on at least two days show, and a near-miss is one that fewer do.
+One thing has one cause: entries that share a symptom and differ in what
+caused it show several things. Entries of one piece of work on one day
+are one occasion, and the entry a dream pass ended in shows nothing.
+Units with few entries can share a reader, and a unit with more entries
+than one reader holds is split by date.
+
+Not a candidate: what a fact or an idea already states, which the packet's
+lists and a `worklog search` under each word the thing goes by show; one
+piece of work that runs over several entries; a cause that later work
+removed; several different things under one heading; a figure the next
+change makes stale; a decision on its own, and what follows from one a
+document or the repo records; and how sessions were conducted. What the
+code states in one of the places it holds for is a comment for the repo
+to gain, and no candidate.
+
+The readers' returns are then taken together, by the session running the
+pass or by one subagent. It merges what two readers found and searches the
+whole store for each near-miss, since the rest of a pattern may sit under
+another topic or before the window. It opens the entries a candidate cites
+and confirms the quoted words. Where the session's directory is claimed
+for the topic, a reader and this step both check that the repo's own docs
+and comments do not already hold the thing; elsewhere the proposal says
+that was not checked.
+
+What survives is a proposal each, written as a hygiene one is, with `--job
+synthesis`. For a document that should exist, the body gives its kind,
+topic, name, summary and text. A candidate that a document states in part
+is a change `--about` that document, and so is a move for one stated under
+a topic where the sessions that met it again did not look. The evidence is
+each entry linked, with its quoted words, and each search that came up
+empty.
 
 A reader corrects a proposal it wrote with `checkout` and `save`.
 

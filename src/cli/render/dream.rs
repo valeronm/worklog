@@ -48,7 +48,6 @@ impl Render for Dream {
         for work in &self.jobs {
             let job = work.job.word();
             match &work.state {
-                JobState::NotBuilt => line(&mut text, &[job, "not built"]),
                 JobState::Window {
                     since,
                     until,
@@ -208,8 +207,12 @@ mod tests {
                     },
                 },
                 JobWork {
-                    job: Job::Capture,
-                    state: JobState::NotBuilt,
+                    job: Job::Synthesis,
+                    state: JobState::Window {
+                        since: day("2026-09-04"),
+                        until: day("2026-10-09"),
+                        units: vec![unit(2, 1, 1, 1)],
+                    },
                 },
             ],
         };
@@ -218,7 +221,9 @@ mod tests {
             "hygiene  2026-09-04 to 2026-10-09\n\
              \x20   lantern  2 entries, 1 fact, 1 idea, 1 followup  \
              `worklog dream hygiene lantern --since 2026-09-04`\n\
-             capture  not built\n"
+             synthesis  2026-09-04 to 2026-10-09\n\
+             \x20   lantern  2 entries, 1 fact, 1 idea, 1 followup  \
+             `worklog dream synthesis lantern --since 2026-09-04`\n"
         );
     }
 
