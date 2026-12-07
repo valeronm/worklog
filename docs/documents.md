@@ -142,7 +142,7 @@ none; it is never due and is found by listing.
 | --- | --- | --- |
 | `created` | always, once | the day it was made |
 | `topics` | always | the topics it is filed under, at least one |
-| `job` | always, once | the job that found it: `hygiene`, `capture`, `feedback` or `synthesis` |
+| `job` | always, once | the job that found it: `hygiene`, `capture` or `synthesis` |
 | `about` | if set, once | the document it would change, of any kind |
 
 The summary is the proposed change in one line, and the body holds the

@@ -121,7 +121,7 @@ fn units_of(job: Job) -> Option<Units> {
     match job {
         Job::Hygiene => Some(Units::Topics),
         Job::Capture => Some(Units::Sessions),
-        Job::Feedback | Job::Synthesis => None,
+        Job::Synthesis => None,
     }
 }
 
@@ -635,12 +635,12 @@ mod tests {
         entry(&world, "2026-10-01", "lamp-driver", &[&lantern]);
         let Err(Failure::Refused(text)) = asked(
             &world.deps().read(),
-            Some((Job::Feedback, "lantern")),
+            Some((Job::Synthesis, "lantern")),
             Some("2026-10-01"),
         ) else {
             panic!("a job with no reading has no packet");
         };
-        assert_eq!(text, "feedback: is not a job this worklog reads for");
+        assert_eq!(text, "synthesis: is not a job this worklog reads for");
     }
 
     #[test]
@@ -961,8 +961,8 @@ mod tests {
             Failure::Usage("a capture packet takes no `--since`".to_owned())
         );
         assert_eq!(
-            asked(&read, Some((Job::Feedback, "s-1")), None).unwrap_err(),
-            Failure::Refused("feedback: is not a job this worklog reads for".to_owned())
+            asked(&read, Some((Job::Synthesis, "s-1")), None).unwrap_err(),
+            Failure::Refused("synthesis: is not a job this worklog reads for".to_owned())
         );
     }
 }
