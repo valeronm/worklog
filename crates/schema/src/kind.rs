@@ -329,19 +329,17 @@ pub struct Followup {
 pub enum Job {
     Hygiene,
     Capture,
-    Feedback,
     Synthesis,
 }
 
 impl Job {
-    pub const ALL: [Job; 4] = [Job::Hygiene, Job::Capture, Job::Feedback, Job::Synthesis];
+    pub const ALL: [Job; 3] = [Job::Hygiene, Job::Capture, Job::Synthesis];
 
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
             Job::Hygiene => "hygiene",
             Job::Capture => "capture",
-            Job::Feedback => "feedback",
             Job::Synthesis => "synthesis",
         }
     }
@@ -482,7 +480,9 @@ fn content(kind: KindOf, reader: &mut Reader) -> Result<Content, SchemaError> {
             }
             let word = reader.line("job")?;
             let job = Job::parse(&word).ok_or_else(|| {
-                SchemaError::field("job", "is not hygiene, capture, feedback or synthesis")
+                let [rest @ .., last] = Job::ALL.map(Job::word);
+                let known = format_args!("is not {} or {last}", rest.join(", "));
+                SchemaError::field("job", known)
             })?;
             Content::Proposal(Proposal {
                 created,
@@ -952,14 +952,14 @@ mod tests {
     }
 
     #[test]
-    fn a_proposal_has_a_topic_and_a_job_of_the_four() {
+    fn a_proposal_has_a_topic_and_a_known_job() {
         assert!(matches!(
             read("proposal", "created = 2026-09-04\njob = \"hygiene\"\nsummary = \"s\"\n"),
             Err(SchemaError::Field { key, .. }) if key == "topics"
         ));
         assert!(matches!(
             read("proposal", &proposal("").replace("hygiene", "tidying")),
-            Err(SchemaError::Field { key, why }) if key == "job" && why.contains("hygiene, capture, feedback or synthesis")
+            Err(SchemaError::Field { key, why }) if key == "job" && why.contains("hygiene, capture or synthesis")
         ));
         for job in Job::ALL {
             let record = read("proposal", &proposal("").replace("hygiene", job.word())).unwrap();

@@ -469,7 +469,7 @@ mod tests {
             [early]
         );
         assert_eq!(
-            ids(proposals(&deps.read(), None, Some(Job::Feedback), false).unwrap()),
+            ids(proposals(&deps.read(), None, Some(Job::Synthesis), false).unwrap()),
             []
         );
         let with_ended = proposals(&deps.read(), Some("lantern"), None, true).unwrap();

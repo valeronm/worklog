@@ -789,7 +789,6 @@ mod tests {
                     }],
                 },
             },
-            unbuilt("feedback"),
             unbuilt("synthesis"),
         ]});
         let found = dream::dream(&world.deps().read(), "2026-10-01").unwrap();

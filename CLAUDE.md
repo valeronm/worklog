@@ -132,6 +132,10 @@ triage put to the user, and nothing about any one person's other tools. It
 holds what the tool gives and how to use it, not how the tool works: a rule
 restated there is a copy those tests cannot hold to the code.
 
+`docs/review.md` is how a rule gets into the skill: from a tally of what
+agents did across sessions, not from one session's lapse. No test holds
+that file to the commands it quotes.
+
 The session hook is merged into the agent's hooks file, because that file
 is the user's and holds other hooks. What the tool owns in it is any
 `SessionStart` hook whose command runs a file named `worklog` with
