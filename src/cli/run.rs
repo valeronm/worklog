@@ -333,10 +333,13 @@ fn read(
             output(&activity::activity(deps, topic.as_deref(), *year)?, json)
         }
         ReadCommand::Check => output(&check::check(deps)?, json),
-        ReadCommand::Dream { job, unit, since } => match (job, unit) {
-            (Some(job), Some(unit)) => output(&dream::packet(deps, *job, unit, since)?, json),
-            _ => output(&dream::dream(deps, since)?, json),
-        },
+        ReadCommand::Dream { job, unit, since } => {
+            match dream::asked(deps, job.zip(unit.as_deref()), since.as_deref())? {
+                dream::Asked::Index(index) => output(&index, json),
+                dream::Asked::Topic(packet) => output(&packet, json),
+                dream::Asked::Session(packet) => output(&packet, json),
+            }
+        }
         ReadCommand::Usage {
             machine,
             since,
@@ -606,22 +609,45 @@ mod tests {
     }
 
     #[test]
-    fn dream_needs_a_day_in_both_forms_and_a_job_only_with_its_unit() {
-        let lines: [&[&str]; 3] = [
-            &["dream"],
-            &["dream", "hygiene", "lantern"],
-            &["dream", "hygiene", "--since", "2026-10-01"],
-        ];
-        for line in lines {
-            let Err(error) = Cli::parsed([&[NAME], line].concat()) else {
-                panic!("{line:?} parsed");
-            };
-            assert_eq!(
-                error.kind(),
-                clap::error::ErrorKind::MissingRequiredArgument,
-                "{line:?}"
-            );
-        }
+    fn dream_needs_a_day_for_the_index_and_a_topic_s_packet_and_a_unit_with_a_job() {
+        let fixture = Fixture::new();
+        assert_eq!(
+            usage(fixture.run(&["dream"])),
+            "the index needs `--since <day>`"
+        );
+        assert_eq!(
+            usage(fixture.run(&["dream", "hygiene", "lantern"])),
+            "a hygiene packet needs `--since <day>`"
+        );
+        let line: &[&str] = &["dream", "hygiene", "--since", "2026-10-01"];
+        let Err(error) = Cli::parsed([&[NAME], line].concat()) else {
+            panic!("{line:?} parsed");
+        };
+        assert_eq!(
+            error.kind(),
+            clap::error::ErrorKind::MissingRequiredArgument
+        );
+    }
+
+    #[test]
+    fn dream_lists_a_session_whose_packet_command_prints_what_it_changed() {
+        let fixture = Fixture::new();
+        let run = worklog_domain::usage::Invocation {
+            session: Some(worklog_domain::testing::lamp_session()),
+            arguments: vec!["relay".to_owned()],
+            ..worklog_domain::testing::ran(&fixture.world.machine(), "save", "2026-10-02")
+        };
+        fixture.world.usage.record(&run).unwrap();
+        let index = fixture.text(&["dream", "--since", "2026-10-01"]);
+        let command = (index.split('`').nth(1))
+            .and_then(|command| command.strip_prefix("worklog "))
+            .unwrap_or_else(|| panic!("a packet command in {index}"));
+        assert_eq!(command, "dream capture s-1");
+        let packet = fixture.text(&command.split(' ').collect::<Vec<_>>());
+        assert!(
+            packet.ends_with("\nchanges\n2026-10-02T10:00:00+01:00  save  relay\n"),
+            "{packet}"
+        );
     }
 
     #[test]

@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use super::listings::followup_fields;
 use super::{INDENT, Render, labels_after, line, row_fields};
-use worklog_app::dream::{Dream, JobState, Packet, Unit};
+use worklog_app::dream::{Dream, JobState, Packet, SessionPacket, SessionUnit, Unit};
 use worklog_app::{Addressed, Reference, Row, counted};
 use worklog_schema::Date;
 
@@ -22,6 +22,26 @@ fn unit_line(text: &mut String, job: &str, since: Date, unit: &Unit) {
     line(text, &fields);
 }
 
+fn span(unit: &SessionUnit) -> String {
+    format!("{} to {}", unit.first_run, unit.last_run)
+}
+
+fn session_line(text: &mut String, job: &str, unit: &SessionUnit) {
+    let counts = [
+        counted(unit.run_count, "run", "runs"),
+        counted(unit.change_count, "change", "changes"),
+    ];
+    let fields = [
+        format!("{INDENT}{}", unit.agent),
+        unit.session.clone(),
+        unit.directory.clone(),
+        span(unit),
+        counts.join(", "),
+        format!("`worklog dream {job} {}`", unit.session),
+    ];
+    line(text, &fields);
+}
+
 impl Render for Dream {
     fn text(&self) -> String {
         let mut text = String::new();
@@ -37,6 +57,16 @@ impl Render for Dream {
                     line(&mut text, &[job.to_owned(), format!("{since} to {until}")]);
                     for unit in units {
                         unit_line(&mut text, job, *since, unit);
+                    }
+                }
+                JobState::Sessions {
+                    since,
+                    until,
+                    units,
+                } => {
+                    line(&mut text, &[job.to_owned(), format!("{since} to {until}")]);
+                    for unit in units {
+                        session_line(&mut text, job, unit);
                     }
                 }
             }
@@ -89,16 +119,56 @@ impl Render for Packet {
     }
 }
 
+/// A word as one that reads back as itself: quoted where a space would split it or a line
+/// break would end its row.
+fn typed(word: &str) -> String {
+    let plain = |c: char| !(c.is_whitespace() || c.is_control() || c == '"' || c == '\\');
+    if !word.is_empty() && word.chars().all(plain) {
+        word.to_owned()
+    } else {
+        format!("{word:?}")
+    }
+}
+
+impl Render for SessionPacket {
+    fn text(&self) -> String {
+        let unit = &self.unit;
+        let mut text = String::new();
+        let fields = [
+            self.job.word().to_owned(),
+            unit.agent.clone(),
+            unit.session.clone(),
+            unit.directory.clone(),
+            span(unit),
+        ];
+        line(&mut text, &fields);
+        let mut changes = String::new();
+        for change in &self.changes {
+            let typed: Vec<String> = change.arguments.iter().map(|word| typed(word)).collect();
+            let fields = [
+                change.written.to_string(),
+                change.command.clone(),
+                typed.join(" "),
+            ];
+            line(&mut changes, &fields);
+        }
+        section(&mut text, "changes", &changes);
+        text
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::testing::{followup, row};
     use super::*;
     use worklog_app::dream::{self, JobWork};
+    use worklog_app::dream::{Change, SessionPacket, SessionUnit};
     use worklog_app::list::{EntryRow, FactRow};
     use worklog_app::testing::{entry, to, world_with_atlas};
     use worklog_app::{EndedRow, ProposalRow};
     use worklog_domain::id::DocumentId;
     use worklog_domain::testing::{atlas, lantern};
+    use worklog_domain::version::Stamp;
     use worklog_schema::{Date, Job};
 
     fn day(text: &str) -> Date {
@@ -246,5 +316,79 @@ mod tests {
              \nentries\nnone\n\nfacts\nnone\n\nideas\nnone\n\nfollowups\nnone\n\
              \nended\nnone\n\nproposals\nnone\n"
         );
+    }
+
+    fn stamp(at: &str) -> Stamp {
+        Stamp::parse(at).expect("a stamp")
+    }
+
+    fn lamp_unit() -> SessionUnit {
+        SessionUnit {
+            agent: "Lamp".to_owned(),
+            session: "s-1".to_owned(),
+            directory: "~/lantern".to_owned(),
+            first_run: stamp("2026-10-01T10:00:00+01:00"),
+            last_run: stamp("2026-10-01T11:30:00+01:00"),
+            run_count: 12,
+            change_count: 1,
+        }
+    }
+
+    #[test]
+    fn a_session_is_a_line_with_its_span_its_counts_and_the_command_for_its_packet() {
+        let index = Dream {
+            jobs: vec![JobWork {
+                job: Job::Capture,
+                state: JobState::Sessions {
+                    since: day("2026-10-01"),
+                    until: day("2026-10-09"),
+                    units: vec![lamp_unit()],
+                },
+            }],
+        };
+        assert_eq!(
+            index.text(),
+            "capture  2026-10-01 to 2026-10-09\n\
+             \x20   Lamp  s-1  ~/lantern  \
+             2026-10-01T10:00:00+01:00 to 2026-10-01T11:30:00+01:00  12 runs, 1 change  \
+             `worklog dream capture s-1`\n"
+        );
+    }
+
+    #[test]
+    fn a_session_s_packet_is_its_session_then_each_change_as_it_was_typed() {
+        let change = |at: &str, command: &str, arguments: &[&str]| Change {
+            written: stamp(at),
+            command: command.to_owned(),
+            arguments: arguments.iter().map(|word| (*word).to_owned()).collect(),
+        };
+        let packet = SessionPacket {
+            job: Job::Capture,
+            unit: lamp_unit(),
+            changes: vec![
+                change("2026-10-01T10:20:00+01:00", "save", &["lantern/relay"]),
+                change("2026-10-01T10:40:00+01:00", "unclaim", &[]),
+                change(
+                    "2026-10-01T10:50:00+01:00",
+                    "new followup",
+                    &["--summary", "relay pin fixed", "--body", "one\ntwo", ""],
+                ),
+            ],
+        };
+        assert_eq!(
+            packet.text(),
+            "capture  Lamp  s-1  ~/lantern  \
+             2026-10-01T10:00:00+01:00 to 2026-10-01T11:30:00+01:00\n\
+             \nchanges\n\
+             2026-10-01T10:20:00+01:00  save  lantern/relay\n\
+             2026-10-01T10:40:00+01:00  unclaim\n\
+             2026-10-01T10:50:00+01:00  new followup  \
+             --summary \"relay pin fixed\" --body \"one\\ntwo\" \"\"\n"
+        );
+        let none = SessionPacket {
+            changes: Vec::new(),
+            ..packet
+        };
+        assert!(none.text().ends_with("\nchanges\nnone\n"));
     }
 }
