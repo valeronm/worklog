@@ -244,7 +244,7 @@ A backlog triage is a session of its own, run when the user asks for one,
 over the due followups of a topic and those with no trigger. Check each
 against the code or the data it names before putting it to the user, in
 groups the user can answer at once. Each item leaves done, dropped or with
-a new trigger.
+a new trigger, and the triage ends in an entry, as finished work does.
 
 Triage an item, new or found in a backlog, by the first question that
 fits:
@@ -459,7 +459,8 @@ about one document together. On a yes, make the change and then `worklog
 end <proposal> accepted --by <document>`, naming the document that carried
 it, with a note after `accepted` wherever the change made is not the one
 proposed. On a no, `worklog end <proposal> rejected <note>` with the user's
-reason as the note. One left undecided stays open.
+reason as the note. One left undecided stays open. The triage ends in an
+entry, as finished work does.
 
 ## Facts and topics
 
