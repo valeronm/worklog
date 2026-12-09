@@ -13,11 +13,13 @@ pub(crate) const CONTEXT_BYTES: usize = 10_000;
 const FORK_LABEL_BYTES: usize = 800;
 const COLUMNS: usize = 78;
 pub(crate) const DUE: &str = "due — before acting on one, read Open work in the worklog skill;\n`worklog show <id>` for one, `worklog due`, run here, for all:\n";
-const CLOSING: &str = "Durable facts and ideas, by name where they fit and counted where not —\n\
+pub(crate) const CLOSING: &str = "Durable facts and ideas, by name where they fit and counted where not —\n\
      `worklog facts <topic>` for a topic's facts,\n\
      `worklog ideas <topic>` for a topic's ideas,\n\
      `worklog show <topic>/<name> [...]` to read one or several,\n\
      `worklog followups <topic>` for open work.\n\
+     Before designing a change, search for each thing it touches, under every\n\
+     word it goes by: `worklog search <term> --topic <topic>`.\n\
      Read the worklog skill before capturing, writing or triaging.\n";
 
 fn wrapped(items: &[&str]) -> String {
@@ -491,6 +493,8 @@ mod tests {
              `worklog ideas <topic>` for a topic's ideas,\n\
              `worklog show <topic>/<name> [...]` to read one or several,\n\
              `worklog followups <topic>` for open work.\n\
+             Before designing a change, search for each thing it touches, under every\n\
+             word it goes by: `worklog search <term> --topic <topic>`.\n\
              Read the worklog skill before capturing, writing or triaging.\n"
         );
     }
