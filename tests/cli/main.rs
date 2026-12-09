@@ -34,6 +34,8 @@ const CLOSING: &str = "Durable facts and ideas, by name where they fit and count
      `worklog ideas <topic>` for a topic's ideas,\n\
      `worklog show <topic>/<name> [...]` to read one or several,\n\
      `worklog followups <topic>` for open work.\n\
+     Before designing a change, search for each thing it touches, under every\n\
+     word it goes by: `worklog search <term> --topic <topic>`.\n\
      Read the worklog skill before capturing, writing or triaging.\n";
 const NOT_SET_UP: &str = "worklog: this machine is not set up; run `worklog init`\n";
 const RELEASES: &str = "WORKLOG_RELEASES";

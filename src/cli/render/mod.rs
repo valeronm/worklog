@@ -28,7 +28,7 @@ use worklog_render::{change_or_ending, ended, written};
 use worklog_schema::Category;
 
 #[cfg(test)]
-pub(super) use context::{CONTEXT_BYTES, DUE};
+pub(super) use context::{CLOSING, CONTEXT_BYTES, DUE};
 pub(super) use documents::{Bodies, EachBody};
 pub(super) use listings::{Listed, Refusals};
 pub(super) use search::Found;

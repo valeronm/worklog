@@ -11,7 +11,7 @@ mod tests {
     use super::SKILL;
     use crate::cli::NAME;
     use crate::cli::args::Cli;
-    use crate::cli::render::DUE;
+    use crate::cli::render::{CLOSING, DUE};
 
     const HELP: &str = "help";
 
@@ -170,6 +170,7 @@ mod tests {
     fn required_in_brackets<'r>(command: &Command, rest: &'r [String]) -> Option<&'r str> {
         let mut positionals = command.get_positionals().peekable();
         let mut words = bracketing(rest);
+        let mut filled = false;
         while let Some((word, bracketed)) = words.next() {
             let bare = unbracketed(word);
             if bare.starts_with('-') {
@@ -179,10 +180,11 @@ mod tests {
                 continue;
             }
             let arg = positionals.peek()?;
-            if bracketed && arg.is_required_set() {
+            if bracketed && arg.is_required_set() && !filled {
                 return Some(word);
             }
             let variadic = (arg.get_num_args()).is_some_and(|count| count.max_values() > 1);
+            filled = variadic;
             if !variadic {
                 positionals.next();
             }
@@ -252,6 +254,16 @@ mod tests {
     fn the_section_the_due_heading_names_is_one_the_skill_has() {
         assert!(DUE.contains("read Open work in the worklog skill"), "{DUE}");
         assert!(SKILL.lines().any(|line| line == "## Open work"));
+    }
+
+    #[test]
+    fn every_command_the_opener_quotes_is_one_the_binary_takes() {
+        for text in [DUE, CLOSING] {
+            assert!(!mentioned(text).is_empty(), "{text}");
+            assert_eq!(unknown(text), Vec::<String>::new(), "{text}");
+            assert_eq!(misquoted(text), Vec::<String>::new(), "{text}");
+            assert_eq!(misflagged(text), Vec::<String>::new(), "{text}");
+        }
     }
 
     #[test]
@@ -464,6 +476,10 @@ mod tests {
                 "worklog trigger [followup] <date> <why>",
                 "`trigger` requires what is quoted as optional: [followup]",
             ),
+            (
+                "worklog show [<target>] <target>",
+                "`show` requires what is quoted as optional: [<target>]",
+            ),
         ] {
             assert_eq!(misquoted(&format!("`{line}`")), [found], "{line}");
         }
@@ -478,6 +494,8 @@ mod tests {
             "worklog end [--by <document>] <target> <reason>",
             "worklog drop <followup> <note>",
             "worklog move <from> <to> <targets…>",
+            "worklog show <target> [...]",
+            "worklog move <from> <to> <target> [<target> ...]",
             "worklog move lantern atlas lantern/relay lantern/fuse",
             "worklog trigger <followup> none",
             "worklog entries [topic] [-n <count>] --ended",
