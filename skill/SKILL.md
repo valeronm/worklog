@@ -344,6 +344,14 @@ the store is all a judgment rests on. A file path, a line number or a
 count that the code no longer bears out is a finding, and the change to
 propose is dropping it from the document, not correcting it.
 
+Where the session's directory is claimed for the unit's topic, the job
+also reads the agent instructions of the repo there, its `CLAUDE.md`, its
+`AGENTS.md` and those in its subdirectories, as the branch finished work
+lands on holds them. A finding is a statement in them that the packet's
+entries or the code there show to be untrue, or one that disagrees with a
+document filed on the topic. A rule the repo could gain is not one: what
+recurs is for the `synthesis` job.
+
 Each finding is one proposal: `worklog new proposal --topics <topic> --job
 hygiene --about <document> --summary "<the change, in one line>"
 --body-file <path>`. The body holds the change in full and the evidence
@@ -353,6 +361,10 @@ rename that left several facts with an old name, are one proposal with no
 packet already covers is raised again only with evidence that proposal did
 not have, and it links the earlier one: a rejected proposal's note holds
 why it was turned down.
+
+A finding in a repo's instructions is a proposal with no `--about`. Its
+summary names the file, and its body quotes the passage and gives the text
+to put in its place. The pass changes nothing in the repo.
 
 The `capture` job looks for what a session stated or settled and never
 wrote to the store. Its units are the sessions of the machine the pass
@@ -461,6 +473,9 @@ it, with a note after `accepted` wherever the change made is not the one
 proposed. On a no, `worklog end <proposal> rejected <note>` with the user's
 reason as the note. One left undecided stays open. The triage ends in an
 entry, as finished work does.
+
+A change accepted for a repo's file is made there or recorded as a
+followup, and the note after `accepted` says which.
 
 ## Facts and topics
 
