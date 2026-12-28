@@ -550,6 +550,10 @@ impl StoreRead for Counting {
         self.inner.unreadable()
     }
 
+    fn unreadable_met(&self) -> Vec<Rc<Document>> {
+        self.inner.unreadable_met()
+    }
+
     fn forked(&self) -> Result<Vec<Rc<Document>>, StoreError> {
         self.forks.set(self.forks.get() + 1);
         self.inner.forked()

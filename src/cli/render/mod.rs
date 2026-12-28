@@ -36,7 +36,7 @@ pub(super) use search::Found;
 pub(super) use testing::assert_fits;
 
 /// `text` goes to stdout and `notes` to stderr.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Output {
     pub(super) text: String,
     pub(super) notes: Vec<String>,
@@ -54,6 +54,17 @@ impl Output {
             hits: None,
         }
     }
+}
+
+/// `count` is of documents none of whose files read; `None` for zero.
+pub(super) fn unread_note(count: usize) -> Option<String> {
+    (count > 0).then(|| {
+        counted(
+            count,
+            "document does not read, so it may be missing here; run `worklog check`",
+            "documents do not read, so they may be missing here; run `worklog check`",
+        )
+    })
 }
 
 #[derive(Debug, PartialEq, Eq)]

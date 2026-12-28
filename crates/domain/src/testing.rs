@@ -56,6 +56,10 @@ impl StoreRead for FailingStore {
         FailingStore::gone()
     }
 
+    fn unreadable_met(&self) -> Vec<Rc<Document>> {
+        Vec::new()
+    }
+
     fn forked(&self) -> Result<Vec<Rc<Document>>, StoreError> {
         FailingStore::gone()
     }
@@ -184,7 +188,12 @@ impl StoreRead for MemoryStore {
     }
 
     fn unreadable(&self) -> Result<Vec<Rc<Document>>, StoreError> {
-        Ok(self.matching(|document| !document.unreadable().is_empty()))
+        Ok(self.unreadable_met())
+    }
+
+    // Memory holds the whole tree, so it counts as read from the start.
+    fn unreadable_met(&self) -> Vec<Rc<Document>> {
+        self.matching(|document| !document.unreadable().is_empty())
     }
 
     fn forked(&self) -> Result<Vec<Rc<Document>>, StoreError> {
@@ -918,6 +927,7 @@ fn reports_what_does_not_read(
     assert_eq!(alone.kind(), None);
     assert_eq!(alone.unreadable().len(), 1);
     assert_eq!(store.unreadable().expect("a read"), [alone]);
+    assert_eq!(store.unreadable_met(), store.unreadable().expect("a read"));
     let under = store.documents_under(phone.as_str()).expect("a read");
     assert_eq!(under, core::slice::from_ref(&phone));
     let named = store.versions_under(lost.as_str()).expect("a read");

@@ -150,6 +150,14 @@ an entry whose `version` is `null`. A version in it is not found by its
 id. `check` reports either as a problem.
 A store's root or a bucket that fails to list fails the command.
 
+A document none of whose files read, for whatever reason, a newer format
+among them, has no name: no listing shows it, no name finds it and a new
+document may take its name. A command that read the store therefore says
+on stderr how many such documents there are and points to `check`, on an
+answer and on a failure alike. `context` says it first on stdout and holds
+the count as `unread_count` under `--json`, and `check` lists each one.
+Nothing is refused for it.
+
 A document's history is its versions with the one that has the most
 ancestors first, the id deciding between two that have as many.
 

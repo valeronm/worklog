@@ -1607,6 +1607,7 @@ mod tests {
             "proposal_count": 0,
             "forks": [],
             "draft_count": 0,
+            "unread_count": 0,
             "machine_needs_summary": false,
             "unclaimed": false,
         });

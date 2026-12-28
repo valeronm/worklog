@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 
 use super::listings::followup_line;
-use super::{Render, filed_counts};
+use super::{Render, filed_counts, unread_note};
 use worklog_app::context::{Context, Loaded, Part, Via};
 use worklog_app::{Row, counted};
 
@@ -163,6 +163,7 @@ fn forks(rows: &[Row]) -> String {
 }
 
 struct Page {
+    unread: Option<String>,
     due: Vec<String>,
     summary: Option<String>,
     unclaimed: Option<String>,
@@ -212,6 +213,7 @@ impl Page {
             ));
         }
         Page {
+            unread: unread_note(context.unread_count).map(|note| format!("{note}\n")),
             due,
             summary: context.machine_needs_summary.then(|| {
                 format!(
@@ -242,6 +244,9 @@ impl Page {
 
     fn fill(&self, given: &Given, text: &mut String) {
         text.clear();
+        if let Some(unread) = &self.unread {
+            open(text, unread);
+        }
         if !self.due.is_empty() {
             open(text, DUE);
             for line in &self.due[..self.due.len() - given.due_counted] {
@@ -299,7 +304,8 @@ impl Render for Context {
             page.fill(&given, &mut text);
         }
         // The last step leaves lines of bounded length: the fixed ones, the counts, the fork
-        // labels, the machine topic's missing summary and the unclaimed directory.
+        // labels, the documents that do not read, the machine topic's missing summary and
+        // the unclaimed directory.
         text
     }
 }
@@ -395,6 +401,7 @@ mod tests {
             proposal_count: 0,
             forks: Vec::new(),
             draft_count: 0,
+            unread_count: 0,
             machine_needs_summary: false,
             unclaimed: false,
         }
@@ -844,8 +851,21 @@ mod tests {
     }
 
     #[test]
+    fn documents_that_do_not_read_are_said_before_anything_else() {
+        let mut opened = context(Vec::new(), vec![due_on("2026-01-01", "Order a fuse")]);
+        assert!(opened.text().starts_with(DUE));
+        opened.unread_count = 2;
+        let said = "2 documents do not read, so they may be missing here; run `worklog check`";
+        assert!(opened.text().starts_with(&format!("{said}\n\n{DUE}")));
+        opened.unread_count = 1;
+        let said = "1 document does not read, so it may be missing here; run `worklog check`";
+        assert!(opened.text().starts_with(&format!("{said}\n\n{DUE}")));
+    }
+
+    #[test]
     fn one_due_line_that_does_not_fit_is_counted_as_one() {
         let page = Page {
+            unread: None,
             due: vec!["due 2026-01-01  7f3a91c0  Order a fuse\n".to_owned(); 2],
             summary: None,
             unclaimed: None,
@@ -913,9 +933,12 @@ mod tests {
             opened.draft_count = usize::MAX;
             opened.machine_needs_summary = true;
             opened.unclaimed = true;
+            opened.unread_count = usize::MAX;
             let text = opened.text();
             let case = format!("{due_count} due, {fork_count} forks, {topic_count} topics");
-            assert_case_fits(&case, &text);
+            let unread = format!("{}\n\n", unread_note(usize::MAX).unwrap());
+            let text = text.strip_prefix(&unread).expect(&case).to_owned();
+            assert_case_fits(&case, &opened.text());
             assert!(text.ends_with(CLOSING), "{case}");
             assert!(text.contains(NEEDS_SUMMARY), "{case}");
             assert!(text.contains(UNCLAIMED), "{case}");

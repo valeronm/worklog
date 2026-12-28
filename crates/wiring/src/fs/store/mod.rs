@@ -252,12 +252,17 @@ impl FsStore {
         &self,
         wanted: impl Fn(&Document) -> bool,
     ) -> Result<Vec<Rc<Document>>, StoreError> {
-        let walked = self.walked()?;
-        Ok(walked
-            .values()
-            .filter(|document| wanted(document))
-            .cloned()
-            .collect())
+        self.walked()?;
+        Ok(self.met(wanted))
+    }
+
+    fn met(&self, wanted: impl Fn(&Document) -> bool) -> Vec<Rc<Document>> {
+        let Some(walked) = self.walked.get() else {
+            return Vec::new();
+        };
+        let walked = walked.borrow();
+        let chosen = walked.values().filter(|document| wanted(document));
+        chosen.cloned().collect()
     }
 
     fn version_ids(&self, document: &DocumentId) -> Result<Vec<VersionId>, StoreError> {
@@ -332,6 +337,10 @@ impl StoreRead for FsStore {
 
     fn unreadable(&self) -> Result<Vec<Rc<Document>>, StoreError> {
         self.matching(|document| !document.unreadable().is_empty())
+    }
+
+    fn unreadable_met(&self) -> Vec<Rc<Document>> {
+        self.met(|document| !document.unreadable().is_empty())
     }
 
     fn forked(&self) -> Result<Vec<Rc<Document>>, StoreError> {
@@ -1036,10 +1045,14 @@ mod tests {
         looped(&store.version_path(&lantern(), &lost));
 
         let afresh = FsStore::new(store.root.clone());
+        assert!(afresh.unreadable_met().is_empty());
+        assert!(!afresh.headers(&lantern()).unwrap().unreadable().is_empty());
+        assert!(afresh.unreadable_met().is_empty());
         assert_eq!(
             afresh.of_kind(&topic.envelope.kind).unwrap()[0].state(),
             State::Live(topic.header())
         );
+        assert_eq!(afresh.unreadable_met(), afresh.unreadable().unwrap());
         let held = afresh.headers(&lantern()).unwrap();
         assert_eq!(held.state(), State::Live(relay.header()));
         let [file] = held.unreadable() else {

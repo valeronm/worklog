@@ -41,6 +41,9 @@ pub struct Context {
     /// and ideas, and the followups in `due` or counted in `open_count`, by label.
     pub forks: Vec<Row>,
     pub draft_count: usize,
+    /// Counted over the whole store: a document none of whose files read has no topic to
+    /// load it by.
+    pub unread_count: usize,
     /// The machine topic's summary is `machines::PLACEHOLDER`.
     pub machine_needs_summary: bool,
     /// No claim of this machine covers `directory`, and it is not the home directory.
@@ -267,6 +270,7 @@ pub fn context(deps: &ReadDeps, directory: &str) -> Result<Context, Failure> {
         due,
         forks,
         draft_count: deps.drafts.documents()?.len(),
+        unread_count: deps.store.unread_count(),
         machine_needs_summary: topics.summary(machine) == Some(PLACEHOLDER),
         unclaimed: !directory.is_home() && !scope.in_directory,
     })

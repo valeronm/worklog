@@ -1,5 +1,8 @@
 use super::*;
 
+const ONE_UNREAD: &str = "worklog: 1 document does not read, so it may be missing here; \
+                          run `worklog check`\n";
+
 #[test]
 fn two_homes_on_one_store_are_two_machines_that_see_each_other() {
     let desk = Host::set_up("desk");
@@ -711,15 +714,24 @@ fn a_damaged_file_is_named_by_check_and_the_rest_of_the_store_still_reads() {
     assert!(lines[0].contains(&format!(": {version}: ")), "{}", lines[0]);
     assert_eq!(lines[1], "1 problem, 0 notices, 0 forks");
 
+    let noted = |args: &[&str]| {
+        let ran = host.run(args);
+        assert_eq!(
+            (ran.stderr.as_str(), ran.code),
+            (ONE_UNREAD, Some(0)),
+            "{args:?}"
+        );
+        ran.stdout
+    };
     assert_eq!(
-        host.ok(&["topics"]),
+        noted(&["topics"]),
         topics.replace("(2 facts, 1 idea)", "(1 fact, 1 idea)")
     );
-    assert_eq!(host.ok(&["show", "lantern/relay"]), relay);
-    let left = host.ok(&["facts"]);
+    assert_eq!(noted(&["show", "lantern/relay"]), relay);
+    let left = noted(&["facts"]);
     assert_eq!(column(&left, 2), ["lantern/relay"], "{left}");
-    assert_eq!(host.ok(&["facts", "lantern"]), left);
-    assert_eq!(column(&host.ok(&["ideas"]), 2), ["lantern/dimmer"]);
+    assert_eq!(noted(&["facts", "lantern"]), left);
+    assert_eq!(column(&noted(&["ideas"]), 2), ["lantern/dimmer"]);
 }
 
 #[test]
@@ -812,6 +824,60 @@ fn a_directory_that_fails_to_list_costs_its_document_alone_and_check_names_it() 
         ["lantern/fuse", "lantern/relay-pin"]
     );
     assert_eq!(host.ok(&["check"]), "0 problems, 0 notices, 0 forks\n");
+}
+
+#[test]
+fn a_document_that_does_not_read_is_noted_wherever_it_may_be_missing() {
+    let host = Host::stocked();
+    let project = host.root.join("project");
+    fs::create_dir(&project).unwrap();
+    let history = host.ok(&["history", "atlas"]);
+    let only = host.file_of(&history[..12]);
+    fs::remove_file(&only).unwrap();
+    std::os::unix::fs::symlink(&only, &only).unwrap();
+
+    for listing in [
+        &["topics"][..],
+        &["facts"],
+        &["search", "four"],
+        &["topics", "--json"],
+    ] {
+        let ran = host.run(listing);
+        assert_eq!(
+            (ran.stderr.as_str(), ran.code),
+            (ONE_UNREAD, Some(0)),
+            "{listing:?}"
+        );
+    }
+    let shown = host.run(&["show", "atlas"]);
+    assert_eq!(shown.code, Some(1));
+    assert_eq!(
+        shown.stderr,
+        format!("{ONE_UNREAD}worklog: atlas: names no document\n")
+    );
+    let opened = host.run_in(&project, &["context"]);
+    assert_eq!((opened.stderr.as_str(), opened.code), ("", Some(0)));
+    let first = opened.stdout.lines().next().unwrap();
+    assert_eq!(
+        format!("worklog: {first}\n"),
+        ONE_UNREAD,
+        "{}",
+        opened.stdout
+    );
+    assert_eq!(host.json_in(&project, &["context"])["unread_count"], 1);
+
+    let made = host.run(&["new", "topic", "atlas", "--json"]);
+    assert_eq!((made.stderr.as_str(), made.code), (ONE_UNREAD, Some(0)));
+    let opened = one_value(&made.stdout).expect("one value");
+    fill(&opened, &[("summary = \"\"", "summary = \"A thing\"")]);
+    let saved = host.run(&["save", "atlas"]);
+    assert_eq!(saved.code, Some(0), "{}", saved.stderr);
+    assert!(saved.stderr.contains(ONE_UNREAD), "{}", saved.stderr);
+
+    let checked = host.run(&["check"]);
+    assert_eq!((checked.stderr.as_str(), checked.code), ("", Some(1)));
+    let quiet = Host::stocked().run(&["topics"]);
+    assert_eq!(quiet.stderr, "");
 }
 
 #[test]

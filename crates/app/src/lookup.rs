@@ -127,6 +127,14 @@ impl<'a> Stored<'a> {
     pub fn reread(&self) -> Result<(), Failure> {
         Ok(self.0.reread()?)
     }
+
+    /// How many of the documents a walk of the tree has met have no file that reads: zero
+    /// before a walk, since this reads nothing.
+    #[must_use]
+    pub fn unread_count(&self) -> usize {
+        let met = self.0.unreadable_met();
+        met.iter().filter(|met| met.reads_nothing()).count()
+    }
 }
 
 type Question = (String, Vec<String>);
@@ -897,6 +905,23 @@ mod tests {
             text.contains("lantern: is forked; resolve it first"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn a_document_is_counted_unread_when_none_of_its_files_read() {
+        let world = World::new();
+        let _machine = topic(&world, "desk", "");
+        let lantern = topic(&world, "lantern", "");
+        (world.store).plant_unreadable(&lantern, VersionId::of(b"torn"), ReadError::Corrupt);
+        assert_eq!(Stored::new(&world.store).unread_count(), 0);
+
+        let torn = DocumentId::from_bytes([0xab; 16]);
+        (world.store).plant_unreadable(&torn, VersionId::of(b"torn"), ReadError::Corrupt);
+        let newer = DocumentId::from_bytes([0xcd; 16]);
+        let format = ReadError::Newer { format: 2 };
+        (world.store).plant_unreadable(&newer, VersionId::of(b"newer"), format);
+        (world.store).plant_unlisted(&lantern, "Permission denied (os error 13)");
+        assert_eq!(Stored::new(&world.store).unread_count(), 3);
     }
 
     #[test]

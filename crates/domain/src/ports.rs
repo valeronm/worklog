@@ -73,6 +73,9 @@ pub trait StoreRead {
     /// The documents holding a file that does not read as a version and those whose directory
     /// does not list, by id.
     fn unreadable(&self) -> Result<Vec<Rc<Document>>, StoreError>;
+    /// Those of `unreadable` that a walk of the tree by this instance has already met, and
+    /// none before a walk, since this reads nothing.
+    fn unreadable_met(&self) -> Vec<Rc<Document>>;
     /// The documents with more than one head, by id.
     fn forked(&self) -> Result<Vec<Rc<Document>>, StoreError>;
     /// The kinds of the documents held, each once, sorted; a document none of whose files

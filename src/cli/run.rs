@@ -6,7 +6,7 @@ use super::args::{ChangeCommand, Command, DraftCommand, ListCommand, NewWhat, Re
 use super::json::Pinned;
 use super::render::{
     Bodies, EachBody, Found, Listed, Output, Refusals, Render, Stopped, output, output_as,
-    output_or_stopped,
+    output_or_stopped, unread_note,
 };
 use super::{Environment, exit_code, said};
 use worklog_app::followup::{NewFollowup, TriggerArg};
@@ -473,7 +473,7 @@ fn listed(deps: &ReadDeps, json: bool, command: &ListCommand) -> Result<Output, 
     })
 }
 
-pub(super) fn run(
+fn answered(
     deps: &Deps,
     environment: &Environment,
     json: bool,
@@ -485,6 +485,38 @@ pub(super) fn run(
         Command::Read(command) => read(&deps.read(), environment, json, command)?,
         Command::List(command) => listed(&deps.read(), json, command)?,
     })
+}
+
+/// A command that read the store notes on stderr the documents that do not read, under
+/// `json` too, whose results have no field for them. `check` and `context` report them
+/// themselves.
+pub(super) fn run(
+    deps: &Deps,
+    environment: &Environment,
+    json: bool,
+    command: &Command,
+) -> Result<Output, Stopped> {
+    let answer = answered(deps, environment, json, command);
+    if matches!(
+        command,
+        Command::Read(ReadCommand::Check | ReadCommand::Context { .. })
+    ) {
+        return answer;
+    }
+    let Some(note) = unread_note(deps.read().store.unread_count()) else {
+        return answer;
+    };
+    match answer {
+        Ok(mut output) => {
+            output.notes.push(note);
+            Ok(output)
+        }
+        Err(mut stopped) => {
+            let done = stopped.done.get_or_insert_with(Output::default);
+            done.notes.push(note);
+            Err(stopped)
+        }
+    }
 }
 
 #[cfg(test)]
