@@ -13,7 +13,7 @@ use crate::lookup::Lookup;
 use crate::rules::{
     Misfit, closing_edge, fits, holds_topic_open, links_are_checked, other_holders, stale_link,
 };
-use crate::show::Unread;
+use crate::unread::Unread;
 use crate::{Failure, ReadDeps, counted};
 use worklog_domain::document::Document;
 use worklog_domain::id::DocumentId;

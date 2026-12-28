@@ -9,6 +9,8 @@ pub use history::{History, HistoryRow, history};
 pub(crate) use links::linkers;
 pub use links::{Linker, linked_from};
 
+pub use crate::unread::{Unread, Why};
+
 use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::{String, ToString};
@@ -23,108 +25,13 @@ use crate::drafts::shown_as;
 use crate::heads::ended_of;
 use crate::lookup::{Lookup, held_by_several, names_no_document};
 use crate::rows::Reference;
-use worklog_domain::document::{Document, Unreadable};
+use worklog_domain::document::Document;
 use worklog_domain::draft::Draft;
 use worklog_domain::id::{DocumentId, VersionId, is_id_prefix};
-use worklog_domain::ports::NotRead;
-use worklog_domain::version::{Header, ReadError, Stamp, Version};
+use worklog_domain::version::{Header, Stamp, Version};
 use worklog_schema::KindOf;
 use worklog_schema::address::Found;
 use worklog_schema::translate::referred;
-
-/// A file of the document that does not read as a version, or with no `version` the
-/// document's directory, which did not list.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Unread {
-    pub version: Option<VersionId>,
-    pub why: Why,
-}
-
-/// `text` is the reason as a person reads it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum Why {
-    Corrupt { text: String },
-    Newer { format: u32, text: String },
-    Malformed { text: String },
-    Io { text: String },
-    Missing { text: String },
-}
-
-impl Why {
-    #[must_use]
-    pub fn text(&self) -> &str {
-        match self {
-            Why::Corrupt { text }
-            | Why::Newer { text, .. }
-            | Why::Malformed { text }
-            | Why::Io { text }
-            | Why::Missing { text } => text,
-        }
-    }
-}
-
-impl From<&ReadError> for Why {
-    fn from(error: &ReadError) -> Why {
-        let text = error.to_string();
-        match error {
-            ReadError::Corrupt => Why::Corrupt { text },
-            ReadError::Newer { format } => Why::Newer {
-                format: *format,
-                text,
-            },
-            ReadError::Malformed(_) => Why::Malformed { text },
-            ReadError::Io(_) => Why::Io { text },
-        }
-    }
-}
-
-impl From<&NotRead> for Why {
-    fn from(not_read: &NotRead) -> Why {
-        match not_read {
-            NotRead::Missing => Why::Missing {
-                text: not_read.to_string(),
-            },
-            NotRead::Unreadable(error) => Why::from(error),
-        }
-    }
-}
-
-impl Unread {
-    pub(crate) fn of(version: &VersionId, why: &NotRead) -> Unread {
-        Unread {
-            version: Some(version.clone()),
-            why: Why::from(why),
-        }
-    }
-
-    #[must_use]
-    pub fn note(&self) -> String {
-        let why = self.why.text();
-        match &self.version {
-            Some(version) => format!("version {} does not read: {why}", version.short()),
-            None => format!("its directory does not list: {why}"),
-        }
-    }
-
-    /// What `check` reports of it under its document.
-    #[must_use]
-    pub(crate) fn finding(&self) -> String {
-        match &self.version {
-            Some(version) => format!("{}: {}", version.short(), self.why.text()),
-            None => self.note(),
-        }
-    }
-}
-
-impl From<&Unreadable> for Unread {
-    fn from(file: &Unreadable) -> Unread {
-        Unread {
-            version: file.version.clone(),
-            why: Why::from(&file.why),
-        }
-    }
-}
 
 pub(super) fn unread(document: &Document) -> Vec<Unread> {
     document.unreadable().iter().map(Unread::from).collect()

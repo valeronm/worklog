@@ -30,6 +30,7 @@ mod rows;
 mod rules;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+mod unread;
 pub mod write;
 
 pub use lookup::Stored;
