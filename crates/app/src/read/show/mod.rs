@@ -32,10 +32,11 @@ use worklog_schema::KindOf;
 use worklog_schema::address::Found;
 use worklog_schema::translate::referred;
 
-/// A file of the document that does not read as a version.
+/// A file of the document that does not read as a version, or with no `version` the
+/// document's directory, which did not list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Unread {
-    pub version: VersionId,
+    pub version: Option<VersionId>,
     pub why: Why,
 }
 
@@ -46,6 +47,7 @@ pub enum Why {
     Corrupt { text: String },
     Newer { format: u32, text: String },
     Malformed { text: String },
+    Io { text: String },
     Missing { text: String },
 }
 
@@ -56,6 +58,7 @@ impl Why {
             Why::Corrupt { text }
             | Why::Newer { text, .. }
             | Why::Malformed { text }
+            | Why::Io { text }
             | Why::Missing { text } => text,
         }
     }
@@ -71,6 +74,7 @@ impl From<&ReadError> for Why {
                 text,
             },
             ReadError::Malformed(_) => Why::Malformed { text },
+            ReadError::Io(_) => Why::Io { text },
         }
     }
 }
@@ -87,13 +91,29 @@ impl From<&NotRead> for Why {
 }
 
 impl Unread {
+    pub(crate) fn of(version: &VersionId, why: &NotRead) -> Unread {
+        Unread {
+            version: Some(version.clone()),
+            why: Why::from(why),
+        }
+    }
+
     #[must_use]
     pub fn note(&self) -> String {
-        format!(
-            "version {} does not read: {}",
-            self.version.short(),
-            self.why.text()
-        )
+        let why = self.why.text();
+        match &self.version {
+            Some(version) => format!("version {} does not read: {why}", version.short()),
+            None => format!("its directory does not list: {why}"),
+        }
+    }
+
+    /// What `check` reports of it under its document.
+    #[must_use]
+    pub(crate) fn finding(&self) -> String {
+        match &self.version {
+            Some(version) => format!("{}: {}", version.short(), self.why.text()),
+            None => self.note(),
+        }
     }
 }
 
@@ -188,7 +208,7 @@ pub(super) fn resolved(lookup: &Lookup, address: &str) -> Result<Option<Resolved
                         .headers(&document)?
                         .unreadable()
                         .iter()
-                        .find(|broken| broken.version == version)
+                        .find(|broken| broken.version.as_ref() == Some(&version))
                     {
                         return Err(Failure::at(address, Unread::from(broken).note()));
                     }

@@ -468,11 +468,11 @@ mod tests {
         let mut held = document(vec![version(b"left", "left\n")]);
         held.unreadable = [
             Unreadable {
-                version: VersionId::of(b"lost"),
+                version: Some(VersionId::of(b"lost")),
                 why: ReadError::Corrupt,
             },
             Unreadable {
-                version: VersionId::of(b"later"),
+                version: Some(VersionId::of(b"later")),
                 why: ReadError::Newer { format: 9 },
             },
         ]

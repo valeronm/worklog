@@ -13,7 +13,7 @@ use crate::heads::{ended_of, label_or_short};
 use crate::lookup::Names;
 use crate::machines::written_on;
 use crate::rows::{Addressed, Reference, Row, by_label, documents, reading, row, shown};
-use crate::show::{Unread, Why};
+use crate::show::Unread;
 use crate::{Failure, ReadDeps};
 use worklog_domain::document::Document;
 use worklog_domain::id::{DocumentId, VersionId};
@@ -99,15 +99,9 @@ pub fn search(deps: &ReadDeps, query: &Query) -> Result<Vec<Hit>, Failure> {
         };
         for shown in shown(&topics, &documents, query.ended) {
             let row = shown.row;
-            let (body, unread) = match lookup.body(&row.document, &shown.head.id)? {
+            let (body, unread) = match lookup.body(&row.document, &shown.head.id) {
                 Ok(body) => (body, None),
-                Err(not_read) => (
-                    String::new(),
-                    Some(Unread {
-                        version: shown.head.id.clone(),
-                        why: Why::from(&not_read),
-                    }),
-                ),
+                Err(not_read) => (String::new(), Some(Unread::of(&shown.head.id, &not_read))),
             };
             let lines: Vec<Matched> = core::iter::once(row.summary.as_str())
                 .chain(body.lines())
@@ -266,6 +260,7 @@ pub fn log(deps: &ReadDeps, limit: usize, address: Option<&str>) -> Result<Log, 
 mod tests {
     use super::*;
     use crate::heads::row_head;
+    use crate::show::Why;
     use crate::testing::{
         ENDED, World, fact, fact_fields, followup, fork, head, head_id, labels, proposal, stored,
         to, topic, world, written_at,
@@ -631,7 +626,7 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(texts(&hits[0]), ["The relay pin"]);
         let unread = hits[0].unread.as_ref().expect("the head's file");
-        assert_eq!(unread.version, torn);
+        assert_eq!(unread.version, Some(torn));
         assert_eq!(
             unread.why,
             Why::Corrupt {

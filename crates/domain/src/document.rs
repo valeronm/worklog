@@ -3,6 +3,7 @@
 
 use alloc::collections::BTreeSet;
 use alloc::format;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use toml::Value;
@@ -10,9 +11,11 @@ use toml::Value;
 use super::id::{DocumentId, VersionId};
 use super::version::{Header, Kind, ReadError};
 
+/// A file named as a version that does not read as one, or with no `version` the document's
+/// directory, which the host failed to list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unreadable {
-    pub version: VersionId,
+    pub version: Option<VersionId>,
     pub why: ReadError,
 }
 
@@ -41,6 +44,17 @@ fn behind(headers: &[Header]) -> BTreeSet<&VersionId> {
 }
 
 impl Document {
+    /// The document of a directory the host failed to list for `reason`, of which nothing
+    /// else is known.
+    #[must_use]
+    pub fn unlisted(id: DocumentId, reason: String) -> Document {
+        let directory = Unreadable {
+            version: None,
+            why: ReadError::Io(reason),
+        };
+        Document::new(id, Vec::new(), alloc::vec![directory])
+    }
+
     #[must_use]
     pub fn new(id: DocumentId, headers: Vec<Header>, mut unreadable: Vec<Unreadable>) -> Document {
         let (mut headers, strays): (Vec<Header>, Vec<Header>) = headers
@@ -51,7 +65,7 @@ impl Document {
                 "a version of document {}, not of {id}",
                 stray.envelope.document
             )),
-            version: stray.id,
+            version: Some(stray.id),
         }));
         headers.sort_by(|a, b| a.id.cmp(&b.id));
         headers.dedup_by(|a, b| a.id == b.id);
@@ -158,6 +172,13 @@ impl Document {
         &self.unreadable
     }
 
+    /// Whether something of it does not read and no header does, which leaves it no kind and
+    /// no name.
+    #[must_use]
+    pub fn reads_nothing(&self) -> bool {
+        self.headers.is_empty() && !self.unreadable.is_empty()
+    }
+
     #[must_use]
     pub fn kind(&self) -> Option<&Kind> {
         self.headers.first().map(|header| &header.envelope.kind)
@@ -247,7 +268,7 @@ mod tests {
         let left = after(&[&root], RELAY, "left\n");
         let right = after(&[&root], RELAY, "right\n");
         let damaged = Unreadable {
-            version: VersionId::of(b"damaged"),
+            version: Some(VersionId::of(b"damaged")),
             why: ReadError::Corrupt,
         };
         let (root, left, right) = (root.into_header(), left.into_header(), right.into_header());
@@ -321,7 +342,7 @@ mod tests {
     fn what_did_not_read_or_is_of_another_document_is_reported_beside_the_rest() {
         let root = root();
         let damaged = Unreadable {
-            version: VersionId::of(b"damaged"),
+            version: Some(VersionId::of(b"damaged")),
             why: ReadError::Corrupt,
         };
         let atlas = DocumentId::from_bytes([0xa7; 16]);
@@ -335,7 +356,10 @@ mod tests {
         assert_eq!(held.kind().map(Kind::as_str), Some("fact"));
         assert_eq!(held.unreadable().len(), 2);
         assert!(held.unreadable().contains(&damaged));
-        let reported = held.unreadable().iter().find(|u| u.version == stray.id);
+        let reported = held
+            .unreadable()
+            .iter()
+            .find(|u| u.version.as_ref() == Some(&stray.id));
         match reported.map(|u| &u.why) {
             Some(ReadError::Malformed(why)) => assert!(why.contains(atlas.as_str()), "{why}"),
             other => panic!("{other:?}"),

@@ -147,6 +147,9 @@ pub(crate) fn fits(
     unended: bool,
 ) -> Result<Option<Misfit>, Failure> {
     let document = lookup.headers(id)?;
+    if document.reads_nothing() {
+        return Ok(Some(Misfit::Unread));
+    }
     if matches!(document.state(), State::Absent) {
         return Ok(Some(Misfit::Missing));
     }

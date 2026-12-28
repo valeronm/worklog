@@ -723,6 +723,98 @@ fn a_damaged_file_is_named_by_check_and_the_rest_of_the_store_still_reads() {
 }
 
 #[test]
+fn a_file_that_fails_to_open_costs_its_document_alone_and_check_names_it() {
+    let host = Host::stocked();
+    let facts = host.ok(&["facts"]);
+    let found = host.ok(&["search", "four"]);
+    let history = host.ok(&["history", "lantern/fuse"]);
+    let lost = "0".repeat(64);
+    let looped = (host.file_of(&history[..12])).with_file_name(format!("b3-{lost}.md"));
+    std::os::unix::fs::symlink(&looped, &looped).unwrap();
+    let why = "Too many levels of symbolic links";
+
+    assert_eq!(host.ok(&["facts"]), facts);
+    assert_eq!(host.ok(&["search", "four"]), found);
+    host.ok(&["context"]);
+    host.fact("fact", "lantern/switch");
+
+    let checked = host.run(&["check"]);
+    assert_eq!((checked.stderr.as_str(), checked.code), ("", Some(1)));
+    let lines: Vec<&str> = checked.stdout.lines().collect();
+    assert_eq!(lines.len(), 2, "{}", checked.stdout);
+    let named = format!("lantern/fuse: {}: {why}", &lost[..12]);
+    assert!(lines[0].contains(&named), "{}", lines[0]);
+    assert_eq!(lines[1], "1 problem, 0 notices, 0 forks");
+
+    let shown = host.run(&["show", "lantern/fuse"]);
+    assert_eq!(shown.code, Some(0));
+    let noted = format!("version {} does not read: {why}", &lost[..12]);
+    assert!(shown.stderr.contains(&noted), "{}", shown.stderr);
+    let renamed = host.run(&["rename", "lantern/fuse", "breaker"]);
+    assert_eq!(renamed.code, Some(1));
+    assert!(renamed.stderr.contains("cannot read"), "{}", renamed.stderr);
+    let whys = &host.json(&["show", "lantern/fuse"])["unreadable"][0]["why"];
+    assert_eq!(whys["type"], "io");
+}
+
+#[test]
+fn a_directory_that_fails_to_list_costs_its_document_alone_and_check_names_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let host = Host::stocked();
+    let id = host.id("lantern/fuse");
+    let history = host.ok(&["history", "lantern/fuse"]);
+    let directory = host.file_of(&history[..12]).parent().unwrap().to_owned();
+    let mode = |mode| fs::set_permissions(&directory, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o000);
+    // Root lists a directory whatever its mode.
+    if fs::read_dir(&directory).is_ok() {
+        return;
+    }
+    let ran: Vec<Ran> = [
+        &["facts"][..],
+        &["search", "four"],
+        &["context"],
+        &["rename", "lantern/relay", "relay-pin"],
+        &["check"],
+        &["show", &id[..8]],
+        &["show", &id[..8], "--json"],
+        &["rename", &id[..8], "breaker"],
+    ]
+    .iter()
+    .map(|args| host.run(args))
+    .collect();
+    mode(0o755);
+    let [facts, found, context, saved, checked, shown, json, renamed] = &ran[..] else {
+        unreachable!()
+    };
+
+    let why = "its directory does not list: Permission denied";
+    for went_on in [facts, found, context, saved] {
+        assert_eq!(went_on.code, Some(0), "{}", went_on.stderr);
+    }
+    assert_eq!(column(&facts.stdout, 2), ["lantern/relay"]);
+    assert_eq!((checked.stderr.as_str(), checked.code), ("", Some(1)));
+    let lines: Vec<&str> = checked.stdout.lines().collect();
+    assert_eq!(lines.len(), 2, "{}", checked.stdout);
+    let named = format!("{}: {why}", &id[..8]);
+    assert!(lines[0].contains(&named), "{}", lines[0]);
+    assert_eq!(shown.code, Some(0));
+    assert!(shown.stderr.contains(&named), "{}", shown.stderr);
+    let json: Value = serde_json::from_str(&json.stdout).unwrap();
+    assert_eq!(json["unreadable"][0]["version"], Value::Null);
+    assert_eq!(json["unreadable"][0]["why"]["type"], "io");
+    assert_eq!(renamed.code, Some(1));
+    assert!(renamed.stderr.contains(&named), "{}", renamed.stderr);
+
+    assert_eq!(
+        column(&host.ok(&["facts"]), 2),
+        ["lantern/fuse", "lantern/relay-pin"]
+    );
+    assert_eq!(host.ok(&["check"]), "0 problems, 0 notices, 0 forks\n");
+}
+
+#[test]
 fn a_listing_trusts_an_unchanged_directory_and_check_reads_its_files() {
     let host = Host::stocked();
     let facts = host.ok(&["facts"]);

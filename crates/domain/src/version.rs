@@ -49,6 +49,9 @@ pub enum ReadError {
         format: u32,
     },
     Malformed(String),
+    /// The host failed to read the file or list the directory, for the reason it gave, and may
+    /// succeed later.
+    Io(String),
 }
 
 impl fmt::Display for ReadError {
@@ -56,7 +59,7 @@ impl fmt::Display for ReadError {
         match self {
             ReadError::Corrupt => f.write_str("the bytes do not hash to the file's name"),
             ReadError::Newer { format } => write!(f, "written in format {format}, a newer one"),
-            ReadError::Malformed(why) => f.write_str(why),
+            ReadError::Malformed(why) | ReadError::Io(why) => f.write_str(why),
         }
     }
 }

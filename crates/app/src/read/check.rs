@@ -13,6 +13,7 @@ use crate::lookup::Lookup;
 use crate::rules::{
     Misfit, closing_edge, fits, holds_topic_open, links_are_checked, other_holders, stale_link,
 };
+use crate::show::Unread;
 use crate::{Failure, ReadDeps, counted};
 use worklog_domain::document::Document;
 use worklog_domain::id::DocumentId;
@@ -68,11 +69,12 @@ impl Fits {
 /// Problems and notices each come by document label, then text.
 ///
 /// A document is checked in each of its heads that reads as a record and is not ended, and a
-/// head that does not read as a record is a problem; a file that does not read as a version
-/// is reported whatever its document. A kind this worklog does not know is one notice under
-/// the kind's word, counting its documents, whose heads are not checked. A claim of this
-/// host's machine whose directory this host's home would fold is a notice; a host with no
-/// machine topic or no home has none. An open proposal about an ended document is a notice.
+/// head that does not read as a record is a problem; a file that does not read as a version,
+/// or a directory that does not list, is reported whatever its document. A kind this worklog
+/// does not know is one notice under the kind's word, counting its documents, whose heads are
+/// not checked. A claim of this host's machine whose directory this host's home would fold is
+/// a notice; a host with no machine topic or no home has none. An open proposal about an ended
+/// document is a notice.
 pub fn check(deps: &ReadDeps) -> Result<Check, Failure> {
     // A reading that trusts what the host remembers of the store answers for a file
     // rewritten in place.
@@ -113,7 +115,7 @@ fn found(lookup: &Lookup, here: Option<&Here>) -> Result<(Reported, Reported), F
     let mut fits = Fits::default();
     for (id, document) in &seen {
         for file in document.unreadable() {
-            let what = format!("{}: {}", file.version.short(), file.why);
+            let what = Unread::from(file).finding();
             match file.why {
                 ReadError::Newer { .. } => notices.insert((id.clone(), what)),
                 _ => problems.insert((id.clone(), what)),
@@ -445,6 +447,20 @@ mod tests {
             [finding(orphan.short(), "topic: abababab is missing")]
         );
         assert!(found.notices.is_empty());
+    }
+
+    #[test]
+    fn a_directory_the_host_failed_to_list_is_a_problem_on_its_document() {
+        let (world, _) = world();
+        let stray = DocumentId::from_bytes([0xab; 16]);
+        (world.store).plant_unlisted(&stray, "Permission denied (os error 13)");
+        assert_eq!(
+            checked(&world).problems,
+            [finding(
+                "abababab",
+                "its directory does not list: Permission denied (os error 13)"
+            )]
+        );
     }
 
     #[test]
@@ -795,6 +811,23 @@ mod tests {
     }
 
     #[test]
+    fn a_file_the_host_failed_to_read_is_a_problem() {
+        let (world, lantern) = world();
+        let unopened = version_id("unopened");
+        let denied = ReadError::Io("Permission denied (os error 13)".to_owned());
+        (world.store).plant_unreadable(&lantern, unopened.clone(), denied.clone());
+        let found = checked(&world);
+        assert_eq!(
+            found.problems,
+            [finding(
+                "lantern",
+                &format!("{}: {denied}", unopened.short())
+            )]
+        );
+        assert!(found.notices.is_empty());
+    }
+
+    #[test]
     fn a_stored_body_with_a_bracket_after_a_character_of_several_bytes_is_checked() {
         let (world, lantern) = world();
         world.put(
@@ -1042,6 +1075,23 @@ mod tests {
                 finding("phone", "uses: abababab is missing"),
             ]
         );
+    }
+
+    #[test]
+    fn a_reference_to_a_document_none_of_whose_files_read_is_not_called_missing() {
+        let (world, _) = world();
+        let unlisted = DocumentId::from_bytes([0xab; 16]);
+        let torn = DocumentId::from_bytes([0xcd; 16]);
+        (world.store).plant_unlisted(&unlisted, "Permission denied (os error 13)");
+        (world.store).plant_unreadable(&torn, version_id("torn"), ReadError::Corrupt);
+        topic(&world, "phone", &list("uses", &[&unlisted, &torn]));
+        let problems = checked(&world).problems;
+        for said in [
+            "uses: abababab does not read",
+            "uses: cdcdcdcd does not read",
+        ] {
+            assert!(problems.contains(&finding("phone", said)), "{problems:?}");
+        }
     }
 
     #[test]

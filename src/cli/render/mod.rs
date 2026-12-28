@@ -405,7 +405,7 @@ mod tests {
             ended: None,
             heads: Vec::new(),
             unreadable: vec![Unread::from(&worklog_domain::document::Unreadable {
-                version: VersionId::of(b"lost"),
+                version: Some(VersionId::of(b"lost")),
                 why: worklog_domain::version::ReadError::Corrupt,
             })],
             linked_from: Vec::new(),

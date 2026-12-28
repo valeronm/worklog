@@ -144,7 +144,7 @@ mod tests {
             lines: Vec::new(),
             label_spans: Vec::new(),
             unread: Some(Unread {
-                version: torn.clone(),
+                version: Some(torn.clone()),
                 why: Why::Missing {
                     text: "its file is not there".to_owned(),
                 },

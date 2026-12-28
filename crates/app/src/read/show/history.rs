@@ -187,6 +187,6 @@ mod tests {
         let shown = history(&world.deps().read(), stray.as_str()).unwrap();
         assert_eq!(shown.label, stray.short());
         assert!(shown.versions.is_empty());
-        assert_eq!(shown.unreadable[0].version, version);
+        assert_eq!(shown.unreadable[0].version, Some(version));
     }
 }

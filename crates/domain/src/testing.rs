@@ -36,16 +36,12 @@ impl StoreRead for FailingStore {
         FailingStore::gone()
     }
 
-    fn version(
-        &self,
-        _: &DocumentId,
-        _: &VersionId,
-    ) -> Result<Result<Version, NotRead>, StoreError> {
-        FailingStore::gone()
+    fn version(&self, _: &DocumentId, _: &VersionId) -> Result<Version, NotRead> {
+        Err(NotRead::Missing)
     }
 
-    fn body(&self, _: &DocumentId, _: &VersionId) -> Result<Result<String, NotRead>, StoreError> {
-        FailingStore::gone()
+    fn body(&self, _: &DocumentId, _: &VersionId) -> Result<String, NotRead> {
+        Err(NotRead::Missing)
     }
 
     fn of_kind(&self, _: &Kind) -> Result<Vec<Rc<Document>>, StoreError> {
@@ -96,11 +92,23 @@ pub struct MemoryStore {
 impl MemoryStore {
     /// Makes the document hold an unreadable version beside its stored ones.
     pub fn plant_unreadable(&self, document: &DocumentId, version: VersionId, why: ReadError) {
-        self.unreadable
-            .borrow_mut()
+        let version = Some(version);
+        self.plant(document, Unreadable { version, why });
+    }
+
+    /// Makes the document one whose directory fails to list for `why`, which hides whatever
+    /// else it holds.
+    pub fn plant_unlisted(&self, document: &DocumentId, why: &str) {
+        let why = ReadError::Io(why.to_owned());
+        self.plant(document, Unreadable { version: None, why });
+    }
+
+    fn plant(&self, document: &DocumentId, unreadable: Unreadable) {
+        let mut planted = self.unreadable.borrow_mut();
+        planted
             .entry(document.clone())
             .or_default()
-            .push(Unreadable { version, why });
+            .push(unreadable);
     }
 
     fn held(&self, id: &DocumentId) -> Document {
@@ -113,14 +121,17 @@ impl MemoryStore {
             .get(id)
             .cloned()
             .unwrap_or_default();
+        if let Some(directory) = unreadable.iter().find(|file| file.version.is_none()) {
+            return Document::unlisted(id.clone(), directory.why.to_string());
+        }
         Document::new(id.clone(), headers, unreadable)
     }
 
-    // A version planted as unreadable reads as its damaged file would, stored or not.
+    // A version planted as unreadable gives its reason, stored or not.
     fn stored(&self, document: &DocumentId, version: &VersionId) -> Result<Version, NotRead> {
         let unreadable = self.unreadable.borrow();
-        if let Some(file) =
-            (unreadable.get(document).into_iter().flatten()).find(|file| file.version == *version)
+        if let Some(file) = (unreadable.get(document).into_iter().flatten())
+            .find(|file| file.version.as_ref() == Some(version))
         {
             return Err(NotRead::Unreadable(file.why.clone()));
         }
@@ -152,20 +163,12 @@ impl StoreRead for MemoryStore {
         Ok(Rc::new(self.held(id)))
     }
 
-    fn version(
-        &self,
-        document: &DocumentId,
-        version: &VersionId,
-    ) -> Result<Result<Version, NotRead>, StoreError> {
-        Ok(self.stored(document, version))
+    fn version(&self, document: &DocumentId, version: &VersionId) -> Result<Version, NotRead> {
+        self.stored(document, version)
     }
 
-    fn body(
-        &self,
-        document: &DocumentId,
-        version: &VersionId,
-    ) -> Result<Result<String, NotRead>, StoreError> {
-        Ok(self.stored(document, version).map(|version| version.body))
+    fn body(&self, document: &DocumentId, version: &VersionId) -> Result<String, NotRead> {
+        self.stored(document, version).map(|version| version.body)
     }
 
     fn of_kind(&self, kind: &Kind) -> Result<Vec<Rc<Document>>, StoreError> {
@@ -225,10 +228,9 @@ impl StoreRead for MemoryStore {
                     .borrow()
                     .iter()
                     .flat_map(|(document, files)| {
-                        files
-                            .iter()
-                            .filter(|file| file.version.starts_with(prefix))
-                            .map(|file| (document.clone(), file.version.clone()))
+                        (files.iter().filter_map(|file| file.version.as_ref()))
+                            .filter(|version| version.starts_with(prefix))
+                            .map(|version| (document.clone(), version.clone()))
                     }),
             )
             .collect();
@@ -802,23 +804,11 @@ pub fn store_contract(store: &dyn Store, ids: &dyn Ids, damage: &dyn Fn(&Documen
             .state(),
         State::Absent
     );
-    assert_eq!(
-        store.version(&lantern, &relay.id).expect("a read"),
-        Ok(relay.clone())
-    );
-    assert_eq!(
-        store.body(&lantern, &relay.id).expect("a read").as_deref(),
-        Ok("first\n")
-    );
+    assert_eq!(store.version(&lantern, &relay.id), Ok(relay.clone()));
+    assert_eq!(store.body(&lantern, &relay.id).as_deref(), Ok("first\n"));
     let never = VersionId::of(b"never");
-    assert_eq!(
-        store.version(&lantern, &never).expect("a read"),
-        Err(NotRead::Missing)
-    );
-    assert_eq!(
-        store.body(&lantern, &never).expect("a read"),
-        Err(NotRead::Missing)
-    );
+    assert_eq!(store.version(&lantern, &never), Err(NotRead::Missing));
+    assert_eq!(store.body(&lantern, &never), Err(NotRead::Missing));
 
     store
         .put(&first(&atlas, "topic", "name = \"atlas\"", "\n"))
@@ -944,11 +934,8 @@ fn reports_what_does_not_read(
     let torn = after(&[head], "name = \"relay\"", "third\n").id.clone();
     damage(lantern, &torn);
     let corrupt = NotRead::Unreadable(ReadError::Corrupt);
-    assert_eq!(
-        store.version(lantern, &torn).expect("a read"),
-        Err(corrupt.clone())
-    );
-    assert_eq!(store.body(lantern, &torn).expect("a read"), Err(corrupt));
+    assert_eq!(store.version(lantern, &torn), Err(corrupt.clone()));
+    assert_eq!(store.body(lantern, &torn), Err(corrupt));
     let beside = whole(lantern);
     let named = store.versions_under(torn.short()).expect("a read");
     assert_eq!(named, [(lantern.clone(), torn.clone())]);

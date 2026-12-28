@@ -280,6 +280,11 @@ mod tests {
                 ReadError::Malformed("no envelope".to_owned()),
                 json!({"type": "malformed", "text": "no envelope"}),
             ),
+            (
+                VersionId::of(b"unopened"),
+                ReadError::Io("Permission denied (os error 13)".to_owned()),
+                json!({"type": "io", "text": "Permission denied (os error 13)"}),
+            ),
         ];
         let mut unreadable = Vec::new();
         for (id, why, shown) in whys {
@@ -1341,29 +1346,39 @@ mod tests {
         (of_ended, ended)
     }
 
-    fn unread(world: &World) -> (Shown, Value) {
-        let lost = VersionId::of(b"lost");
-        world
-            .store
-            .plant_unreadable(&atlas(), lost.clone(), ReadError::Corrupt);
+    fn reads_nothing(world: &World, id: &DocumentId, file: &Value) -> (Shown, Value) {
         let unread = json!({
             "type": "document",
-            "document": atlas(),
+            "document": id,
             "kind": null,
             "reads_as": null,
-            "label": atlas().short(),
+            "label": id.short(),
             "former": [],
             "forked": false,
             "ended": null,
             "heads": [],
-            "unreadable": [{
-                "version": lost,
-                "why": {"type": "corrupt", "text": "the bytes do not hash to the file's name"},
-            }],
+            "unreadable": [file],
             "linked_from": [],
         });
-        let of_unread = show::show(&world.deps().read(), atlas().short()).unwrap();
-        (of_unread, unread)
+        (
+            show::show(&world.deps().read(), id.short()).unwrap(),
+            unread,
+        )
+    }
+
+    fn unread(world: &World) -> (Shown, Value) {
+        let lost = VersionId::of(b"lost");
+        (world.store).plant_unreadable(&atlas(), lost.clone(), ReadError::Corrupt);
+        let why = json!({"type": "corrupt", "text": "the bytes do not hash to the file's name"});
+        reads_nothing(world, &atlas(), &json!({"version": lost, "why": why}))
+    }
+
+    fn unlisted(world: &World) -> (Shown, Value) {
+        let stray = DocumentId::from_bytes([0xc4; 16]);
+        let denied = "Permission denied (os error 13)";
+        world.store.plant_unlisted(&stray, denied);
+        let why = json!({"type": "io", "text": denied});
+        reads_nothing(world, &stray, &json!({"version": null, "why": why}))
     }
 
     fn shown_each() -> Vec<(Vec<Shown>, Value)> {
@@ -1411,6 +1426,7 @@ mod tests {
         let root = head_id(&world, &lantern);
         let ended = retired(&world, &lantern, &root);
         let unread = unread(&world);
+        let unlisted = unlisted(&world);
         let (old, forked) = (old_version(&world, &lantern, &root), forked(&world));
         let linking = linking(&world, &lantern);
         let Shown::Version(compared) = &linking.0 else {
@@ -1428,6 +1444,7 @@ mod tests {
             (of_version, one),
             ended,
             unread,
+            unlisted,
         ]
     }
 
@@ -1644,6 +1661,7 @@ mod tests {
         let mut problems = vec![
             finding(b"corrupt", "the bytes do not hash to the file's name"),
             finding(b"malformed", "no envelope"),
+            finding(b"unopened", "Permission denied (os error 13)"),
         ];
         problems.sort_by_key(|problem| problem["what"].as_str().map(str::to_owned));
         problems.push(of_ended);

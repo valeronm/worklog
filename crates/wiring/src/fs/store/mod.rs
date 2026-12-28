@@ -44,6 +44,15 @@ fn text_of(bytes: Vec<u8>) -> Result<String, ReadError> {
     String::from_utf8(bytes).map_err(|_| ReadError::Corrupt)
 }
 
+fn reason_of(error: StoreError) -> String {
+    let StoreError::Io { reason, .. } = error;
+    reason
+}
+
+fn unlisted(id: &DocumentId, error: StoreError) -> Rc<Document> {
+    Rc::new(Document::unlisted(id.clone(), reason_of(error)))
+}
+
 fn empty(id: &DocumentId) -> Rc<Document> {
     Rc::new(Document::new(id.clone(), Vec::new(), Vec::new()))
 }
@@ -135,31 +144,32 @@ impl FsStore {
         Ok(found)
     }
 
-    fn read_headers(&self, id: &DocumentId) -> Result<Rc<Document>, StoreError> {
-        let listed = self.version_ids(id)?;
-        self.headers_of(id, listed)
+    fn read_headers(&self, id: &DocumentId) -> Rc<Document> {
+        match self.version_ids(id) {
+            Ok(listed) => self.headers_of(id, listed),
+            Err(error) => unlisted(id, error),
+        }
     }
 
     // A sync removes a version's file while a walk is on.
-    fn headers_of(
-        &self,
-        id: &DocumentId,
-        listed: Vec<VersionId>,
-    ) -> Result<Rc<Document>, StoreError> {
+    fn headers_of(&self, id: &DocumentId, listed: Vec<VersionId>) -> Rc<Document> {
         let mut headers = Vec::new();
         let mut unreadable = Vec::new();
         for name in listed {
-            let read = match self.text(id, &name)? {
+            let read = match self.text(id, &name) {
                 Ok(text) => Header::read(&name, &text),
                 Err(NotRead::Missing) => continue,
                 Err(NotRead::Unreadable(why)) => Err(why),
             };
             match read {
                 Ok(header) => headers.push(header),
-                Err(why) => unreadable.push(Unreadable { version: name, why }),
+                Err(why) => unreadable.push(Unreadable {
+                    version: Some(name),
+                    why,
+                }),
             }
         }
-        Ok(Rc::new(Document::new(id.clone(), headers, unreadable)))
+        Rc::new(Document::new(id.clone(), headers, unreadable))
     }
 
     fn walked(&self) -> Result<Ref<'_, Walked>, StoreError> {
@@ -167,7 +177,7 @@ impl FsStore {
             return Ok(walked.borrow());
         }
         let held = match &self.cache {
-            Some(cache) => self.walk_through(cache, self.documents("")?)?,
+            Some(cache) => self.walk_through(cache, self.documents("")?),
             None => self.walk()?,
         };
         Ok(self.walked.get_or_init(|| RefCell::new(held)).borrow())
@@ -176,7 +186,7 @@ impl FsStore {
     fn walk(&self) -> Result<Walked, StoreError> {
         let mut held = Walked::new();
         for id in self.documents("")? {
-            let document = self.read_headers(&id)?;
+            let document = self.read_headers(&id);
             held.insert(id, document);
         }
         Ok(held)
@@ -184,7 +194,7 @@ impl FsStore {
 
     // `taken` is the walk's start, so a directory changed after it is recorded within the
     // settling time and read again. A sync removes a document directory while a walk is on.
-    fn walk_through(&self, cache: &Cache, listed: Vec<DocumentId>) -> Result<Walked, StoreError> {
+    fn walk_through(&self, cache: &Cache, listed: Vec<DocumentId>) -> Walked {
         let taken = SystemTime::now();
         let kept = self
             .reading
@@ -192,17 +202,24 @@ impl FsStore {
             .and_then(|reading| reading.0.borrow().clone());
         let mut remembered = kept.unwrap_or_else(|| cache.read());
         let mut found = BTreeMap::new();
+        let mut timeless = Walked::new();
         let mut changed = false;
         for id in listed {
             let dir = self.document_dir(&id);
             let modified = fs::metadata(&dir).and_then(|metadata| metadata.modified());
-            let Some(modified) = optional(&dir, modified)? else {
-                continue;
+            let modified = match optional(&dir, modified) {
+                Ok(Some(modified)) => modified,
+                Ok(None) => continue,
+                Err(error) => {
+                    let document = unlisted(&id, error);
+                    timeless.insert(id, document);
+                    continue;
+                }
             };
             let document = match remembered.remove(&id) {
                 Some(kept) if kept.modified == modified => kept.document,
                 _ => {
-                    let document = self.read_headers(&id)?;
+                    let document = self.read_headers(&id);
                     changed |= document.unreadable().is_empty() && cache::settled(taken, modified);
                     document
                 }
@@ -218,10 +235,11 @@ impl FsStore {
                 .collect();
             *reading.0.borrow_mut() = Some(kept);
         }
-        Ok(found
-            .into_iter()
+        let mut held: Walked = (found.into_iter())
             .map(|(id, kept)| (id, kept.document))
-            .collect())
+            .collect();
+        held.extend(timeless);
+        held
     }
 
     /// Reads the tree now unless it was read, so every later header read of this instance
@@ -249,16 +267,13 @@ impl FsStore {
             .collect())
     }
 
-    fn text(
-        &self,
-        document: &DocumentId,
-        version: &VersionId,
-    ) -> Result<Result<String, NotRead>, StoreError> {
+    fn text(&self, document: &DocumentId, version: &VersionId) -> Result<String, NotRead> {
         let path = self.version_path(document, version);
-        let Some(bytes) = optional(&path, fs::read(&path))? else {
-            return Ok(Err(NotRead::Missing));
-        };
-        Ok(text_of(bytes).map_err(NotRead::Unreadable))
+        match optional(&path, fs::read(&path)) {
+            Ok(Some(bytes)) => text_of(bytes).map_err(NotRead::Unreadable),
+            Ok(None) => Err(NotRead::Missing),
+            Err(error) => Err(NotRead::Unreadable(ReadError::Io(reason_of(error)))),
+        }
     }
 
     /// A Syncthing folder's ignore file is per host and never synced. One
@@ -287,30 +302,20 @@ impl StoreRead for FsStore {
     fn headers(&self, id: &DocumentId) -> Result<Rc<Document>, StoreError> {
         match self.walked.get() {
             Some(walked) => Ok(walked.borrow().get(id).map_or_else(|| empty(id), Rc::clone)),
-            None => self.read_headers(id),
+            None => Ok(self.read_headers(id)),
         }
     }
 
-    fn version(
-        &self,
-        document: &DocumentId,
-        version: &VersionId,
-    ) -> Result<Result<Version, NotRead>, StoreError> {
+    fn version(&self, document: &DocumentId, version: &VersionId) -> Result<Version, NotRead> {
         let text = self.text(document, version)?;
-        Ok(text.and_then(|text| Version::read(version, &text).map_err(NotRead::Unreadable)))
+        Version::read(version, &text).map_err(NotRead::Unreadable)
     }
 
-    fn body(
-        &self,
-        document: &DocumentId,
-        version: &VersionId,
-    ) -> Result<Result<String, NotRead>, StoreError> {
+    fn body(&self, document: &DocumentId, version: &VersionId) -> Result<String, NotRead> {
         let text = self.text(document, version)?;
-        Ok(text.and_then(|text| {
-            read_body(version, &text)
-                .map(str::to_owned)
-                .map_err(NotRead::Unreadable)
-        }))
+        read_body(version, &text)
+            .map(str::to_owned)
+            .map_err(NotRead::Unreadable)
     }
 
     fn of_kind(&self, kind: &Kind) -> Result<Vec<Rc<Document>>, StoreError> {
@@ -356,7 +361,8 @@ impl StoreRead for FsStore {
         }
         let mut held = Vec::new();
         for id in self.documents(prefix)? {
-            if !self.version_ids(&id)?.is_empty() {
+            // A directory that fails to list may hold versions.
+            if (self.version_ids(&id)).map_or(true, |versions| !versions.is_empty()) {
                 held.push(id);
             }
         }
@@ -369,7 +375,8 @@ impl StoreRead for FsStore {
             for (document, held) in walked.borrow().iter() {
                 // A version put over its file that did not read is a header and an unreadable
                 // file both.
-                let unread = (held.unreadable().iter().map(|file| &file.version))
+                let unread = (held.unreadable().iter())
+                    .filter_map(|file| file.version.as_ref())
                     .filter(|version| held.get(version).is_none());
                 let named = (held.headers().iter().map(|header| &header.id))
                     .chain(unread)
@@ -379,7 +386,7 @@ impl StoreRead for FsStore {
             return Ok(found);
         }
         for document in self.documents("")? {
-            for version in self.version_ids(&document)? {
+            for version in self.version_ids(&document).unwrap_or_default() {
                 if version.starts_with(prefix) {
                     found.push((document.clone(), version));
                 }
@@ -437,7 +444,7 @@ mod tests {
 
     fn reread(store: &FsStore, id: &DocumentId) {
         if let Some(walked) = store.walked.get() {
-            let document = store.read_headers(id).unwrap();
+            let document = store.read_headers(id);
             walked.borrow_mut().insert(id.clone(), document);
         }
     }
@@ -613,7 +620,7 @@ mod tests {
         assert_eq!(
             held.unreadable(),
             [Unreadable {
-                version: relay.id.clone(),
+                version: Some(relay.id.clone()),
                 why: ReadError::Corrupt
             }]
         );
@@ -788,35 +795,20 @@ mod tests {
         let relay = first(&lantern(), "fact", RELAY, "first\n");
         store.put(&relay).unwrap();
         store.settle().unwrap();
-        assert_eq!(
-            store.version(&lantern(), &relay.id).unwrap(),
-            Ok(relay.clone())
-        );
-        assert_eq!(
-            store.body(&lantern(), &relay.id).unwrap().as_deref(),
-            Ok("first\n")
-        );
+        assert_eq!(store.version(&lantern(), &relay.id), Ok(relay.clone()));
+        assert_eq!(store.body(&lantern(), &relay.id).as_deref(), Ok("first\n"));
         fs::write(path(&store, &relay), "rewritten in place").unwrap();
         assert_eq!(
             store.headers(&lantern()).unwrap().state(),
             State::Live(relay.header())
         );
         let corrupt = NotRead::Unreadable(ReadError::Corrupt);
-        assert_eq!(
-            store.version(&lantern(), &relay.id).unwrap(),
-            Err(corrupt.clone())
-        );
-        assert_eq!(
-            store.body(&lantern(), &relay.id).unwrap(),
-            Err(corrupt.clone())
-        );
+        assert_eq!(store.version(&lantern(), &relay.id), Err(corrupt.clone()));
+        assert_eq!(store.body(&lantern(), &relay.id), Err(corrupt.clone()));
         fs::write(path(&store, &relay), [0xff, 0xfe]).unwrap();
-        assert_eq!(store.body(&lantern(), &relay.id).unwrap(), Err(corrupt));
+        assert_eq!(store.body(&lantern(), &relay.id), Err(corrupt));
         fs::remove_file(path(&store, &relay)).unwrap();
-        assert_eq!(
-            store.version(&lantern(), &relay.id).unwrap(),
-            Err(NotRead::Missing)
-        );
+        assert_eq!(store.version(&lantern(), &relay.id), Err(NotRead::Missing));
     }
 
     fn cached(dir: &Path) -> FsStore {
@@ -854,7 +846,7 @@ mod tests {
             State::Live(relay.header())
         );
         assert_eq!(afresh.of_kind(&relay.envelope.kind).unwrap().len(), 1);
-        assert!(afresh.version(&lantern(), &relay.id).unwrap().is_err());
+        assert!(afresh.version(&lantern(), &relay.id).is_err());
         afresh.reread().unwrap();
         assert_eq!(afresh.headers(&lantern()).unwrap().state(), State::Absent);
         assert_eq!(afresh.unreadable().unwrap().len(), 1);
@@ -984,9 +976,7 @@ mod tests {
         let listed = afresh.documents("").unwrap();
         assert!(listed.contains(&lantern()));
         fs::remove_dir_all(afresh.document_dir(&lantern())).unwrap();
-        let walked = afresh
-            .walk_through(afresh.cache.as_ref().unwrap(), listed)
-            .unwrap();
+        let walked = afresh.walk_through(afresh.cache.as_ref().unwrap(), listed);
         assert_eq!(walked.keys().collect::<Vec<_>>(), [&atlas]);
     }
 
@@ -1001,7 +991,7 @@ mod tests {
         let listed = store.version_ids(&lantern()).unwrap();
         assert!(listed.contains(&renamed.id));
         fs::remove_file(path(&store, &renamed)).unwrap();
-        let held = store.headers_of(&lantern(), listed).unwrap();
+        let held = store.headers_of(&lantern(), listed);
         assert_eq!(held.state(), State::Live(relay.header()));
         assert!(held.unreadable().is_empty());
     }
@@ -1027,6 +1017,168 @@ mod tests {
         let held = afresh.headers(&lantern()).unwrap();
         assert_eq!(held.state(), State::Absent);
         assert_eq!(held.unreadable().len(), 2);
+    }
+
+    // A link to itself fails to open for any user, root included.
+    fn looped(path: &Path) {
+        std::os::unix::fs::symlink(path, path).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_fails_to_open_is_unreadable_on_its_document_alone() {
+        let (_dir, store) = scratch();
+        let atlas = DocumentId::parse(ATLAS).unwrap();
+        let relay = first(&lantern(), "fact", RELAY, "first\n");
+        store.put(&relay).unwrap();
+        let topic = first(&atlas, "topic", "name = \"atlas\"", "\n");
+        store.put(&topic).unwrap();
+        let lost = VersionId::of(b"lost");
+        looped(&store.version_path(&lantern(), &lost));
+
+        let afresh = FsStore::new(store.root.clone());
+        assert_eq!(
+            afresh.of_kind(&topic.envelope.kind).unwrap()[0].state(),
+            State::Live(topic.header())
+        );
+        let held = afresh.headers(&lantern()).unwrap();
+        assert_eq!(held.state(), State::Live(relay.header()));
+        let [file] = held.unreadable() else {
+            panic!("{held:?}");
+        };
+        assert_eq!(file.version.as_ref(), Some(&lost));
+        assert!(matches!(file.why, ReadError::Io(_)), "{file:?}");
+        assert_eq!(afresh.unreadable().unwrap(), [Rc::clone(&held)]);
+        for either in [&store, &afresh] {
+            assert_eq!(
+                either.version(&lantern(), &lost),
+                Err(NotRead::Unreadable(file.why.clone()))
+            );
+            assert_eq!(
+                either.body(&lantern(), &lost),
+                Err(NotRead::Unreadable(file.why.clone()))
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_that_opens_again_is_read_under_a_directory_whose_time_did_not_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = cached(dir.path());
+        let relay = first(&lantern(), "fact", RELAY, "first\n");
+        let renamed = after(&[&relay], "name = \"relay-pin\"", "second\n");
+        store.put(&relay).unwrap();
+        let elsewhere = dir.path().join("elsewhere");
+        looped(&elsewhere);
+        std::os::unix::fs::symlink(&elsewhere, path(&store, &renamed)).unwrap();
+        settled(&store, &lantern());
+
+        for _ in 0..2 {
+            let failing = cached(dir.path());
+            failing.settle().unwrap();
+            let held = failing.headers(&lantern()).unwrap();
+            assert_eq!(held.state(), State::Live(relay.header()));
+            assert_eq!(held.unreadable().len(), 1);
+        }
+
+        let moved = fs::metadata(store.document_dir(&lantern())).unwrap();
+        fs::remove_file(&elsewhere).unwrap();
+        fs::write(&elsewhere, renamed.text()).unwrap();
+        let after = fs::metadata(store.document_dir(&lantern())).unwrap();
+        assert_eq!(after.modified().unwrap(), moved.modified().unwrap());
+        let afresh = cached(dir.path());
+        afresh.settle().unwrap();
+        let held = afresh.headers(&lantern()).unwrap();
+        assert_eq!(held.state(), State::Live(renamed.header()));
+        assert!(held.unreadable().is_empty());
+    }
+
+    struct Restored(PathBuf);
+
+    impl Drop for Restored {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt as _;
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
+
+    fn restricted(directory: &Path, mode: u32) -> Restored {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        fs::set_permissions(directory, fs::Permissions::from_mode(mode)).unwrap();
+        Restored(directory.to_path_buf())
+    }
+
+    // Nothing when the user lists a directory whatever its mode, as root does.
+    fn unlistable(directory: &Path) -> Option<Restored> {
+        let restored = restricted(directory, 0o000);
+        fs::read_dir(directory).is_err().then_some(restored)
+    }
+
+    #[test]
+    fn a_directory_whose_time_does_not_read_is_unreadable_as_its_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = cached(dir.path());
+        store.put(&first(&lantern(), "fact", RELAY, "\n")).unwrap();
+        let directory = store.document_dir(&lantern());
+        // A bucket that lists and cannot be entered names its documents and reads none.
+        let _bucket = restricted(directory.parent().unwrap(), 0o444);
+        if fs::metadata(&directory).is_ok() {
+            return;
+        }
+        for afresh in [FsStore::new(store.root.clone()), cached(dir.path())] {
+            let held = afresh.headers(&lantern()).unwrap();
+            let [directory] = held.unreadable() else {
+                panic!("{held:?}");
+            };
+            assert_eq!(directory.version, None);
+            assert_eq!(afresh.unreadable().unwrap(), [Rc::clone(&held)]);
+        }
+    }
+
+    #[test]
+    fn a_directory_that_fails_to_list_is_unreadable_as_its_document_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = cached(dir.path());
+        let atlas = DocumentId::parse(ATLAS).unwrap();
+        let relay = first(&lantern(), "fact", RELAY, "\n");
+        store.put(&relay).unwrap();
+        let topic = first(&atlas, "topic", "name = \"atlas\"", "\n");
+        store.put(&topic).unwrap();
+        settled(&store, &lantern());
+        let Some(denied) = unlistable(&store.document_dir(&lantern())) else {
+            return;
+        };
+
+        let unwalked = FsStore::new(store.root.clone());
+        assert_eq!(unwalked.documents_under(LANTERN).unwrap(), [lantern()]);
+        assert!(
+            unwalked
+                .versions_under(relay.id.short())
+                .unwrap()
+                .is_empty()
+        );
+        for afresh in [FsStore::new(store.root.clone()), cached(dir.path())] {
+            assert_eq!(
+                afresh.of_kind(&topic.envelope.kind).unwrap()[0].state(),
+                State::Live(topic.header())
+            );
+            let held = afresh.headers(&lantern()).unwrap();
+            assert_eq!(held.state(), State::Absent);
+            let [directory] = held.unreadable() else {
+                panic!("{held:?}");
+            };
+            assert_eq!(directory.version, None);
+            assert!(matches!(directory.why, ReadError::Io(_)), "{directory:?}");
+            assert_eq!(afresh.unreadable().unwrap(), [Rc::clone(&held)]);
+            assert_eq!(afresh.documents_under(LANTERN).unwrap(), [lantern()]);
+        }
+
+        drop(denied);
+        let afresh = cached(dir.path());
+        afresh.settle().unwrap();
+        let held = afresh.headers(&lantern()).unwrap();
+        assert_eq!(held.state(), State::Live(relay.header()));
+        assert!(held.unreadable().is_empty());
     }
 
     #[test]

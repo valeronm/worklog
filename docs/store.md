@@ -119,9 +119,9 @@ from the files each time it is read; nothing stores it. Every version of a
 document carries the same `kind`. A reader does not check it and takes the
 kind of the version with the lowest id.
 
-1. A file that does not read as a version, or whose `document` is not the
-   directory it sits in, is kept apart as unreadable and takes no part in
-   the rest.
+1. A file that does not read as a version, that the host fails to read,
+   or whose `document` is not the directory it sits in, is kept apart as
+   unreadable and takes no part in the rest.
 2. The heads are the versions that no version in the document lists among
    its `ancestors`.
 3. No version: the document does not exist.
@@ -138,6 +138,17 @@ sync. It is reported, not merged: a read shows every head, and the
 only write a forked document takes is a version whose `parents` are all of
 its heads. A document holding an unreadable file takes no write at all,
 and `show` and `history` note the file beside what they print.
+
+A file the host fails to read for any reason but its absence, such as a
+permission, a failing disk or a link that loops, is unreadable for
+the reason the host gave, and every other document reads as it would. A
+file that is not there is absent, which a sync makes of one it removes. A
+document whose directory the host fails to list is unreadable as a whole:
+it has no version, so no name and no kind, it is reached by its id, and
+the one thing unreadable in it is the directory, which `--json` gives as
+an entry whose `version` is `null`. A version in it is not found by its
+id. `check` reports either as a problem.
+A store's root or a bucket that fails to list fails the command.
 
 A document's history is its versions with the one that has the most
 ancestors first, the id deciding between two that have as many.
@@ -262,7 +273,11 @@ decodes the file once per process and every walk still reads each directory
 whose time moved. A directory that changed within two seconds before the walk is
 not recorded and is read again by the next, since two changes inside the
 granularity of its time can look like one. A document holding a file that
-does not read is not kept, so a damaged file is read on every walk. A
+does not read, or whose directory does not list, is not kept, so a damaged
+file is read on every walk and one the host failed to read is read again
+once it can be, though its directory's time did not move. A directory
+that stops listing under a time the cache recorded is answered from the
+cache like a file rewritten in place, and `check` reports it. A
 cache that cannot be written is left as it is and nothing is refused.
 
 ## Drafts

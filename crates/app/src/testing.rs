@@ -412,11 +412,7 @@ pub fn head(world: &World, id: &DocumentId) -> Version {
 ///
 /// When `version` of `id` does not read.
 pub fn stored(world: &World, id: &DocumentId, version: &VersionId) -> Version {
-    world
-        .store
-        .version(id, version)
-        .expect("a read")
-        .expect("a stored version")
+    world.store.version(id, version).expect("a stored version")
 }
 
 pub fn head_id(world: &World, id: &DocumentId) -> VersionId {
@@ -529,20 +525,12 @@ impl StoreRead for Counting {
         self.inner.headers(id)
     }
 
-    fn version(
-        &self,
-        document: &DocumentId,
-        version: &VersionId,
-    ) -> Result<Result<Version, NotRead>, StoreError> {
+    fn version(&self, document: &DocumentId, version: &VersionId) -> Result<Version, NotRead> {
         self.versions.set(self.versions.get() + 1);
         self.inner.version(document, version)
     }
 
-    fn body(
-        &self,
-        document: &DocumentId,
-        version: &VersionId,
-    ) -> Result<Result<String, NotRead>, StoreError> {
+    fn body(&self, document: &DocumentId, version: &VersionId) -> Result<String, NotRead> {
         self.texts.set(self.texts.get() + 1);
         self.inner.body(document, version)
     }

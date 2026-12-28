@@ -40,7 +40,7 @@ pub struct KindCount {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Unfiled {
     pub usage_size: usize,
-    /// Version files that do not read.
+    /// Version files that do not read and document directories that do not list.
     pub unreadable_count: usize,
     /// Documents of a kind this binary does not know.
     pub unknown_count: usize,

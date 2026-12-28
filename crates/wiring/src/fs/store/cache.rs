@@ -84,9 +84,9 @@ pub fn settled(taken: SystemTime, modified: SystemTime) -> bool {
         .is_some_and(|before| modified < before)
 }
 
-/// A document holding a file that does not read is read again by every walk, and one whose
-/// directory was not settled when the walk began at `taken` may have changed again within the
-/// granularity of its time.
+/// A document holding a file that does not read, or whose directory does not list, is read
+/// again by every walk, and one whose directory was not settled when the walk began at `taken`
+/// may have changed again within the granularity of its time.
 pub fn recorded(
     taken: SystemTime,
     documents: &BTreeMap<DocumentId, Remembered>,
@@ -377,7 +377,7 @@ mod tests {
     fn a_document_holding_a_file_that_does_not_read_is_not_kept() {
         let (_dir, cache) = scratch();
         let torn = Unreadable {
-            version: VersionId::of(b"torn"),
+            version: Some(VersionId::of(b"torn")),
             why: ReadError::Corrupt,
         };
         let torn = Rc::new(Document::new(

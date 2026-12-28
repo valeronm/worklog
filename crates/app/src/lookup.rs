@@ -11,6 +11,7 @@ use crate::heads::{
     row_head,
 };
 use crate::rows::Reference;
+use crate::show::Unread;
 use crate::{Failure, kind_named};
 use worklog_domain::document::{Document, State, Unreadable};
 use worklog_domain::id::{DocumentId, VersionId};
@@ -33,6 +34,9 @@ pub(crate) fn draft_open(what: &str) -> Failure {
 }
 
 pub(crate) fn unreadable(document: &Document, what: &str) -> Failure {
+    if let Some(directory) = (document.unreadable().iter()).find(|file| file.version.is_none()) {
+        return Failure::at(what, Unread::from(directory).note());
+    }
     let newer = |file: &Unreadable| matches!(file.why, ReadError::Newer { .. });
     if document.unreadable().iter().all(newer) {
         return Failure::at(what, "holds a version a newer worklog wrote; upgrade first");
@@ -86,7 +90,8 @@ fn read_or_refuse(head: &Header, what: &str) -> Result<Record, Failure> {
 }
 
 /// The head a write starts from, read: refuses a document with a draft open, one holding a
-/// version that does not read, one with no head or several, and a head that does not read.
+/// version that does not read or whose directory does not list, one with no head or several,
+/// and a head that does not read.
 pub(crate) fn write_gate<'d>(
     document: &'d Document,
     drafted: bool,
@@ -298,12 +303,10 @@ impl<'a> Lookup<'a> {
         if let Some(held) = self.versions.borrow().get(&key) {
             return Ok(Rc::clone(held));
         }
-        let read = self.store.version(document, version)?.map_err(|not_read| {
-            Failure::at(
-                what,
-                format!("version {} does not read: {not_read}", version.short()),
-            )
-        })?;
+        let read = self
+            .store
+            .version(document, version)
+            .map_err(|not_read| Failure::at(what, Unread::of(version, &not_read).note()))?;
         let held = Rc::new(read);
         self.versions.borrow_mut().insert(key, Rc::clone(&held));
         Ok(held)
@@ -313,8 +316,8 @@ impl<'a> Lookup<'a> {
         &self,
         document: &DocumentId,
         version: &VersionId,
-    ) -> Result<Result<String, NotRead>, Failure> {
-        Ok(self.store.body(document, version)?)
+    ) -> Result<String, NotRead> {
+        self.store.body(document, version)
     }
 
     fn seeded(&self, documents: Vec<Rc<Document>>) -> Vec<Rc<Document>> {
@@ -913,6 +916,20 @@ mod tests {
             "{text}"
         );
         assert!(lookup.only_head(&lantern, "lantern").is_ok());
+    }
+
+    #[test]
+    fn a_document_whose_directory_did_not_list_is_not_writable() {
+        let world = World::new();
+        let _machine = topic(&world, "desk", "");
+        let lantern = topic(&world, "lantern", "");
+        (world.store).plant_unlisted(&lantern, "Permission denied (os error 13)");
+        let Err(Failure::Refused(text)) = world.lookup().writable(&lantern, false, "lantern")
+        else {
+            panic!("a document whose directory did not list must be refused");
+        };
+        let said = "lantern: its directory does not list: Permission denied (os error 13)";
+        assert!(text.contains(said), "{text}");
     }
 
     #[test]

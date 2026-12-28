@@ -58,26 +58,20 @@ impl fmt::Display for NotRead {
 /// time; no call returns the whole store.
 pub trait StoreRead {
     /// The headers of the versions held of the document, none for one never stored: from the
-    /// one reading of the tree this instance makes, or from the document alone before one.
+    /// one reading of the tree this instance makes, or from the document alone before one. What
+    /// the host fails to read of the document is in its `unreadable`, not an error.
     fn headers(&self, id: &DocumentId) -> Result<Rc<Document>, StoreError>;
     /// The version with its body, as its file reads now, or why the file gives none.
-    fn version(
-        &self,
-        document: &DocumentId,
-        version: &VersionId,
-    ) -> Result<Result<Version, NotRead>, StoreError>;
+    fn version(&self, document: &DocumentId, version: &VersionId) -> Result<Version, NotRead>;
     /// The body of the version, as its file reads now, or why the file gives none.
-    fn body(
-        &self,
-        document: &DocumentId,
-        version: &VersionId,
-    ) -> Result<Result<String, NotRead>, StoreError>;
+    fn body(&self, document: &DocumentId, version: &VersionId) -> Result<String, NotRead>;
     /// The documents of the kind, by id.
     fn of_kind(&self, kind: &Kind) -> Result<Vec<Rc<Document>>, StoreError>;
     /// The documents a head of which carries `key` as one of `values`, or as a
     /// list with one of them in it, by id; none for no values.
     fn holding(&self, key: &str, values: &[&str]) -> Result<Vec<Rc<Document>>, StoreError>;
-    /// The documents holding a file that does not read as a version, by id.
+    /// The documents holding a file that does not read as a version and those whose directory
+    /// does not list, by id.
     fn unreadable(&self) -> Result<Vec<Rc<Document>>, StoreError>;
     /// The documents with more than one head, by id.
     fn forked(&self) -> Result<Vec<Rc<Document>>, StoreError>;
@@ -89,7 +83,8 @@ pub trait StoreRead {
     fn documents_under(&self, prefix: &str) -> Result<Vec<DocumentId>, StoreError>;
     /// The versions whose id starts with `prefix`, with or without the
     /// algorithm before it, each with its document; none for an empty
-    /// prefix. A file named as a version counts whether or not it reads.
+    /// prefix. A file named as a version in a directory that lists counts whether or not it
+    /// reads.
     fn versions_under(&self, prefix: &str) -> Result<Vec<(DocumentId, VersionId)>, StoreError>;
     /// Reads every version again from what holds the store, past anything remembered of
     /// an earlier reading.

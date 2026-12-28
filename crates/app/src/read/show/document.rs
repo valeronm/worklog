@@ -881,7 +881,24 @@ mod tests {
         assert_eq!(shown.label, stray.short());
         assert!(shown.heads.is_empty());
         assert_eq!(shown.unreadable.len(), 1);
-        assert_eq!(shown.unreadable[0].version, version);
+        assert_eq!(shown.unreadable[0].version, Some(version));
+    }
+
+    #[test]
+    fn a_document_whose_directory_did_not_list_is_shown_by_its_id_with_the_reason() {
+        let (world, _) = world();
+        let stray = DocumentId::from_bytes([0xc4; 16]);
+        (world.store).plant_unlisted(&stray, "Permission denied (os error 13)");
+        let shown = shown_document(&world, stray.short());
+        assert!(shown.heads.is_empty());
+        let [directory] = &shown.unreadable[..] else {
+            panic!("{:?}", shown.unreadable);
+        };
+        assert_eq!(directory.version, None);
+        assert_eq!(
+            directory.note(),
+            "its directory does not list: Permission denied (os error 13)"
+        );
     }
 
     #[test]
