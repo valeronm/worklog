@@ -53,10 +53,13 @@ impl FsDrafts {
             })?;
         let draft = Draft::read(document.clone(), &origin, &text)
             .map_err(|e| StoreError::io(path.display(), e))?;
-        Ok(Some(Listed {
-            draft,
-            touched: stamp_at(touched),
-        }))
+        let touched = stamp_at(touched).ok_or_else(|| {
+            StoreError::io(
+                path.display(),
+                "its modification time is outside the years 0 to 9999",
+            )
+        })?;
+        Ok(Some(Listed { draft, touched }))
     }
 }
 
@@ -112,8 +115,11 @@ impl Drafts for FsDrafts {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, SystemTime};
+
     use super::*;
     use crate::fs::RandomIds;
+    use crate::fs::clock::HOURS_TO_YEAR_10000;
     use worklog_domain::testing::{LANTERN, drafts_contract, first, lantern};
 
     fn scratch() -> (tempfile::TempDir, FsDrafts) {
@@ -152,7 +158,7 @@ mod tests {
         assert_eq!(edited.parents, draft.parents);
         let modified = fs::metadata(&text).unwrap().modified().unwrap();
         let listed = drafts.list().unwrap().remove(0).unwrap();
-        assert_eq!(listed.touched, stamp_at(modified));
+        assert_eq!(Some(listed.touched), stamp_at(modified));
     }
 
     #[test]
@@ -178,6 +184,31 @@ mod tests {
         assert_eq!(drafts.read(&draft.document).unwrap(), None);
         assert!(drafts.list().unwrap().is_empty());
         assert!(drafts.documents().unwrap().is_empty());
+    }
+
+    // A file system that holds no time past the year 9999 clamps it or refuses it.
+    fn touched_at(path: &std::path::Path, time: SystemTime) -> bool {
+        let file = File::options().write(true).open(path).unwrap();
+        file.set_modified(time).is_ok() && file.metadata().unwrap().modified().unwrap() == time
+    }
+
+    #[test]
+    fn a_draft_touched_outside_the_years_a_stamp_holds_is_listed_broken() {
+        let (_dir, drafts) = scratch();
+        let draft = draft();
+        drafts.write(&draft).unwrap();
+        let year_10000 = SystemTime::UNIX_EPOCH + Duration::from_hours(HOURS_TO_YEAR_10000);
+        if !touched_at(&drafts.text(&draft.document), year_10000) {
+            return;
+        }
+        let listed = drafts.list().unwrap();
+        let [Err(broken)] = &listed[..] else {
+            panic!("{listed:?}");
+        };
+        assert_eq!(broken.document, draft.document);
+        let refused = broken.error.to_string();
+        assert!(refused.contains(&format!("{LANTERN}.md")), "{refused}");
+        assert!(refused.contains("modification time"), "{refused}");
     }
 
     #[test]
