@@ -332,25 +332,31 @@ hygiene <unit> --since <date>`: the entries of those days, what is filed
 on the topic, what was filed on it and ended in those days, and the
 proposals already made about any of it or about the topic.
 
+A `hygiene` unit is read only where what its topic describes can be
+checked: a repo's where the repo is checked out, claimed or not, a
+machine's on that machine, a device's where the device can be reached. A
+topic with nothing of the kind to check is read on any machine, from the
+store alone. A unit that cannot be checked on this machine is skipped, and
+the entry the pass ends in names it with the day it is still to be read
+from. The next pass that can check it starts there.
+
 The `hygiene` job looks for a document the packet's entries left untrue,
 done or built, and for two documents stating one thing. Open what a
 judgment needs with `worklog show`; a packet holds no body. A fact's
 `confirmed` day is no evidence that it survived an entry dated before it.
 Work an entry describes as unmerged or unreleased has left no document
-untrue yet. Where the session's directory is claimed for the unit's topic,
-a document may also be checked against the code there, as the branch
-finished work lands on holds it and not as the checkout does; elsewhere
-the store is all a judgment rests on. A file path, a line number or a
+untrue yet. A document may also be checked against what it describes: the
+machine, the device, or the repo's code, as the branch finished work lands
+on holds it and not as the checkout does. A file path, a line number or a
 count that the code no longer bears out is a finding, and the change to
 propose is dropping it from the document, not correcting it.
 
-Where the session's directory is claimed for the unit's topic, the job
-also reads the agent instructions of the repo there, its `CLAUDE.md`, its
-`AGENTS.md` and those in its subdirectories, as the branch finished work
-lands on holds them. A finding is a statement in them that the packet's
-entries or the code there show to be untrue, or one that disagrees with a
-document filed on the topic. A rule the repo could gain is not one: what
-recurs is for the `synthesis` job.
+For a repo's topic, the job also reads the repo's agent instructions, its
+`CLAUDE.md`, its `AGENTS.md` and those in its subdirectories, as the
+branch finished work lands on holds them. A finding is a statement in them
+that the packet's entries or the code show to be untrue, or one that
+disagrees with a document filed on the topic. A rule the repo could gain
+is not one: what recurs is for the `synthesis` job.
 
 Each finding is one proposal: `worklog new proposal --topics <topic> --job
 hygiene --about <document> --summary "<the change, in one line>"
