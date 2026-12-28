@@ -43,9 +43,11 @@ directory, and the layer test holds every test but its own to make each
 command in one `program` helper that sets it, so no test touches the
 network.
 
-`cli` parses arguments and renders, and `main.rs` only calls it. It reads
+`cli` parses arguments, renders, and plans what the tool writes into an
+agent's home, over `wiring`'s `Agent`; `main.rs` only calls it. It reads
 the process only where the process starts and where a shell asks for
-completions, and it alone gives a result its JSON form, under the
+completions, and it alone prints a result as JSON. The keys and the shape
+are those of the result's own type, most often the use case's, held to the
 convention at the top of `cli/json.rs`. A result type with no JSON
 snapshot there does not compile in a test build.
 
@@ -96,10 +98,9 @@ What a session reaches. Since every claim covering the directory loads, a
 topic that should not reach every project must not be claimed for a wide
 directory.
 
-`context` is printed at session start, and an agent keeps only the start
-of a hook's output past a size limit, so the text renderer holds it under
-that limit, what is due first. The tests beside the renderer pin the
-limit.
+`context` is printed at session start, and an agent cuts a hook's output
+past a size limit, so the text renderer holds it under that limit, what is
+due first. The tests beside the renderer pin the limit.
 
 ## Output contract
 
@@ -195,9 +196,10 @@ tests, `lantern`, `atlas`, `phone`, `desk`, is the one to extend.
 
 ## Build and check
 
-`docs/release.md` has the checks CI runs. Pedantic clippy is on and a
-suppression carries a `reason`. The toolchain is pinned in `mise.toml` and
-CI reads the pin from there. Releases are cut by tag.
+The checks CI runs are the `check` and `macos` jobs of
+`.github/workflows/build.yml`, and `docs/release.md` has how a release is
+cut. Pedantic clippy is on and a suppression carries a `reason`. The
+toolchain is pinned in `mise.toml` and CI reads the pin from there.
 
 A benchmark or a loop never runs the installed `worklog`, since the binary
 `PATH` finds logs every run into the store's usage: time a build run by its

@@ -5,8 +5,9 @@ use super::{Render, filed_counts, unread_note};
 use worklog_app::context::{Context, Loaded, Part, Via};
 use worklog_app::{Row, counted};
 
-// An agent keeps only the start of a session hook's output longer than 10,000 characters,
-// and a character never takes fewer than a byte.
+// Claude Code cuts a session hook's output longer than 10,000 characters to its start, and
+// Codex one longer than 10,000 bytes to its head and tail. A character never takes fewer than
+// a byte.
 pub(crate) const CONTEXT_BYTES: usize = 10_000;
 
 // The topics and the due lines give way for the line of fork labels, which no `Step` shortens.
