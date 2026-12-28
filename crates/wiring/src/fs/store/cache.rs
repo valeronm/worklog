@@ -239,42 +239,54 @@ impl Cache {
     }
 
     fn recalled(&self) -> Option<BTreeMap<DocumentId, Remembered>> {
-        let bytes = std::fs::read(&self.file).ok()?;
-        let held: Held = postcard::from_bytes(&bytes).ok()?;
-        if (held.cache_format, held.store_format, held.binary.as_str())
-            != (CACHE_FORMAT, FORMAT, env!("CARGO_PKG_VERSION"))
-        {
-            return None;
-        }
-        held.documents.into_iter().map(document_of).collect()
+        decoded(&std::fs::read(&self.file).ok()?, BINARY)
     }
 
-    /// Replaces the file with `documents` as a walk begun at `taken` found them, leaving out
-    /// a document holding a file that does not read and one whose directory is not settled.
+    /// Replaces the file with what `recorded` keeps of `documents` for a walk begun at `taken`.
     /// A file that cannot be written is left as it is, and a cache that only reads writes
     /// nothing.
     pub fn write(&self, taken: SystemTime, documents: &BTreeMap<DocumentId, Remembered>) {
         if !self.writing {
             return;
         }
-        let held = Held {
-            cache_format: CACHE_FORMAT,
-            store_format: FORMAT,
-            binary: env!("CARGO_PKG_VERSION").to_owned(),
-            documents: recorded(taken, documents)
-                .map(|(id, held)| DocumentRecord {
-                    id: id.as_str().to_owned(),
-                    modified: held.modified,
-                    headers: held.document.headers().iter().map(header_record).collect(),
-                    heads: held.document.heads_at().to_vec(),
-                })
-                .collect(),
-        };
         // A file torn by a crash does not read, and reads as no cache.
-        if let Ok(bytes) = postcard::to_allocvec(&held) {
+        if let Some(bytes) = encoded(taken, documents, BINARY) {
             let _ = replace(&self.file, &bytes, None, false);
         }
     }
+}
+
+const BINARY: &str = env!("CARGO_PKG_VERSION");
+
+fn encoded(
+    taken: SystemTime,
+    documents: &BTreeMap<DocumentId, Remembered>,
+    binary: &str,
+) -> Option<Vec<u8>> {
+    let held = Held {
+        cache_format: CACHE_FORMAT,
+        store_format: FORMAT,
+        binary: binary.to_owned(),
+        documents: recorded(taken, documents)
+            .map(|(id, held)| DocumentRecord {
+                id: id.as_str().to_owned(),
+                modified: held.modified,
+                headers: held.document.headers().iter().map(header_record).collect(),
+                heads: held.document.heads_at().to_vec(),
+            })
+            .collect(),
+    };
+    postcard::to_allocvec(&held).ok()
+}
+
+fn decoded(bytes: &[u8], binary: &str) -> Option<BTreeMap<DocumentId, Remembered>> {
+    let held: Held = postcard::from_bytes(bytes).ok()?;
+    if (held.cache_format, held.store_format, held.binary.as_str())
+        != (CACHE_FORMAT, FORMAT, binary)
+    {
+        return None;
+    }
+    held.documents.into_iter().map(document_of).collect()
 }
 
 #[cfg(test)]
@@ -355,6 +367,41 @@ mod tests {
         assert_eq!(cache.read(), documents);
     }
 
+    const PINNED: &str = "\
+        040105312e322e330120376633613931633035626532343436643861313063336632396237653664\
+        3534f087a7da0600014362332d666362323137326664366361656561356166633038393730613762\
+        35353330646637303831333766303064376231306536313436386130633931373765663933046661\
+        6374000019323032362d30392d30345431303a30303a30302b30313a303020646564656465646564\
+        6564656465646564656465646564656465646564656465036e657707046e616d65000572656c6179\
+        05636f756e74010605726174696f02000000000000e03f04696465610301047768656e0419323032\
+        362d30312d30315431303a30303a30302b30313a303004746167730502000161000162066e657374\
+        6564060201780102017905010300020561746c617301206137316135303030303030303030303030\
+        30303030303030303030303030303109756e7772697474656e00aa030100";
+
+    fn hex(bytes: &[u8]) -> String {
+        use std::fmt::Write as _;
+
+        bytes.iter().fold(String::new(), |mut text, byte| {
+            let _ = write!(text, "{byte:02x}");
+            text
+        })
+    }
+
+    #[test]
+    fn the_records_encode_to_the_bytes_pinned_for_the_cache_format() {
+        let documents = BTreeMap::from([(
+            lantern(),
+            remembered(held(lantern(), &[relay()]), settled()),
+        )]);
+        let bytes = encoded(now(), &documents, "1.2.3").unwrap();
+        assert_eq!(
+            hex(&bytes),
+            PINNED,
+            "the records changed shape: raise CACHE_FORMAT and pin these bytes"
+        );
+        assert_eq!(decoded(&bytes, "1.2.3"), Some(documents));
+    }
+
     #[test]
     fn a_directory_changed_within_the_settling_time_before_the_walk_is_not_kept() {
         let (_dir, cache) = scratch();
@@ -409,10 +456,8 @@ mod tests {
         )]);
         cache.write(now(), &documents);
         assert_eq!(cache.read(), documents);
-        let bytes = fs::read(&cache.file).unwrap();
-        let mut other: Held = postcard::from_bytes(&bytes).unwrap();
-        other.binary = "0.0.0".to_owned();
-        fs::write(&cache.file, postcard::to_allocvec(&other).unwrap()).unwrap();
+        let other = encoded(now(), &documents, "0.0.0").unwrap();
+        fs::write(&cache.file, other).unwrap();
         assert!(cache.read().is_empty());
     }
 
